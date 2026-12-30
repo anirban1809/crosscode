@@ -1,0 +1,10 @@
+.DS_Store
+
+# Build output
+.build/
+DerivedData/
+/Crosscode/build/
+
+# Settings of one person
+xcuserdata/
+.claude/settings.local.json
