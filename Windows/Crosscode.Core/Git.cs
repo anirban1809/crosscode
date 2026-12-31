@@ -43,6 +43,13 @@ public sealed record Git(string Folder, string? RecordFolder = null)
         }
     }
 
+    /// <summary>Fails when git is not on this computer.</summary>
+    internal static string FindProgram()
+    {
+        return ToolFinder.Shared.PathOf("git") ?? throw new CrosscodeError(
+            "Git is not installed. Install it in Settings, under \"Git and languages\", then try again.");
+    }
+
     /// <summary>Runs git and returns what it printed.</summary>
     /// <param name="exitCodeForNothingFound">
     /// Some commands, such as a search, end with their own exit code when they find nothing.
@@ -52,11 +59,7 @@ public sealed record Git(string Folder, string? RecordFolder = null)
         IReadOnlyList<string> arguments, string input = "", int? exitCodeForNothingFound = null,
         CancellationToken cancellationToken = default)
     {
-        string? program = ToolFinder.Shared.PathOf("git");
-        if (program is null)
-        {
-            throw new CrosscodeError("Git is not installed. Install it from https://git-scm.com, then try again.");
-        }
+        string program = FindProgram();
         var request = new CommandRequest(program, [.. SharedOptions, .. arguments], Folder) { Input = input };
         CommandResult result = await CommandRunner.Run(request, cancellationToken: cancellationToken);
         if (result.ExitCode != 0 && result.ExitCode != exitCodeForNothingFound)

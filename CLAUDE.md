@@ -67,6 +67,14 @@ Agents differ in what they can do (Codex can't ask for permission, Muse Code edi
 
 `HarnessChecker` asks each program for its models, so model lists are never hard-coded. Start programs through `CommandRunner`, and find them with `ToolFinder`, because an app opened from the Finder does not get the search path of the user's shell.
 
+### Git and languages
+
+`DeveloperTool.all` lists git and the programming languages that Crosscode can find and install, each with its install command, the files that show a project uses it, and its language server. `DeveloperTools` (in the app) knows which ones are here. Agents, language servers and tools all install through `InstallRecipe` and `ProgramInstaller`, which only run a command after the user has seen it.
+
+Where a language only comes as a download, it goes in `DeveloperTool.ownFolder`, and its `Setup` has the search folders and variables. `TerminalSettings` writes those to a file of Crosscode and adds one line to the user's shell settings that reads it. After each installation, `ToolFinder.refresh` reads the search path again.
+
+macOS has stand-ins such as `/usr/bin/git` that only open an install window when Apple's tools are missing. Check with `AppleTools.isStandIn` before you run one.
+
 ### Sessions and state
 
 `AppModel` (`@MainActor @Observable`) holds everything the window shows and starts the work behind each button. Plugin parts are in `AppModelPlugins.swift`; separate areas have their own objects that it owns (`CodeBrowser`, `SkillBrowser`, `PluginBrowser`, `TerminalStore`, `AgentSignIn`). Views get it from the SwiftUI environment.
@@ -133,4 +141,5 @@ What is different from the Swift code:
 - `App.Model` and `App.Overlays` take the place of the SwiftUI environment, and `AppSettings` that of `@AppStorage`.
 - Programs start through `CommandRunner`. `ProgramStart` takes care of `.cmd` files, which are not safe with text from the user in their arguments. Command lines from the user go through `CommandShell`.
 - The terminal uses the console of Windows (`WindowsShellTerminal`), plugins run in Jint, the OpenRouter key is in the Credential Manager, and data is in `%LOCALAPPDATA%\Crosscode`.
+- `DeveloperTool` installs with winget, except for Python. These installers set the search path themselves, so there is no `TerminalSettings`. `VisualCpp` finds Microsoft's compiler, which is never in the search path.
 - `AppCommands` has the commands of the Mac menu bar, with their shortcuts.

@@ -32,10 +32,11 @@ struct InstallView: View {
     }
 
     private var finishesInAnotherWindow: Bool {
-        if case .languageServer(let server) = installation.recipe.target {
-            return server.installation.finishesInAnotherWindow
+        switch installation.recipe.target {
+        case .harness: return false
+        case .languageServer(let server): return server.installation.finishesInAnotherWindow
+        case .tool(let tool): return tool.installation.finishesInAnotherWindow
         }
-        return false
     }
 
     /// What the command does to this Mac.
@@ -47,7 +48,23 @@ struct InstallView: View {
             return "macOS then opens its own window, where you can agree to download Apple's developer tools."
         case .languageServer:
             return "It downloads the program from the internet. It doesn't need your Mac password."
+        case .tool where finishesInAnotherWindow:
+            return "macOS then opens its own window, where you can agree to download Apple's developer tools. "
+                + "Git, C and Swift all come with them."
+        case .tool(let tool) where tool.setup != nil:
+            return "It downloads \(tool.name) into your home folder. \(settingsEffect) It doesn't need your Mac password."
+        case .tool:
+            return "It downloads \(name) from the internet, and may change your Terminal settings so that they find it. "
+                + "It doesn't need your Mac password."
         }
+    }
+
+    private var settingsEffect: String {
+        guard let file = TerminalSettings.standard.changedFile else {
+            return "Crosscode and its agents can then use it. Your Terminal needs its folder in the search path."
+        }
+        let shortFile = (file as NSString).abbreviatingWithTildeInPath
+        return "Crosscode then adds it to \(shortFile), so that Terminal and agents can use it."
     }
 
     @ViewBuilder
@@ -60,7 +77,7 @@ struct InstallView: View {
                 .foregroundStyle(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
         case .needsProgram(let program):
-            Text("The \(name) is installed with \(program.name), which is not on this Mac. Install \(program.name) from its website, then try again.")
+            Text(explanation(of: program))
                 .fixedSize(horizontal: false, vertical: true)
         case .running(let lastLine):
             HStack(spacing: 10) {
@@ -80,6 +97,14 @@ struct InstallView: View {
         }
     }
 
+    private func explanation(of program: NeededProgram) -> String {
+        let start = "To install \(installation.recipe.target.nameInSentence), Crosscode needs \(program.name) on this Mac."
+        if program.tool == nil {
+            return start + " Install \(program.name) from its website, then try again."
+        }
+        return start + " It can install that for you first."
+    }
+
     @ViewBuilder
     private var finishedContent: some View {
         switch installation.recipe.target {
@@ -91,6 +116,18 @@ struct InstallView: View {
         case .languageServer:
             Text("Crosscode is starting it for the open file. The first time can take a moment.")
                 .fixedSize(horizontal: false, vertical: true)
+        case .tool where finishesInAnotherWindow:
+            Text("Come back to Crosscode when its window says that it is done.")
+                .fixedSize(horizontal: false, vertical: true)
+        case .tool:
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Agents can use it from now on. A terminal that is already open has to be opened again.")
+                if let server = installation.nextServer {
+                    Text("To also see mistakes and suggestions in the editor, add the \(server.languageName) language server.")
+                        .foregroundStyle(Theme.soft)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -107,8 +144,13 @@ struct InstallView: View {
             Button("Close") { model.closeInstallation() }
                 .buttonStyle(MainButtonStyle())
                 .keyboardShortcut(.cancelAction)
-            Button("Open website") { openURL(program.page) }
-                .buttonStyle(MainButtonStyle(isPrimary: true))
+            if let tool = program.tool {
+                Button("Install \(tool.name)") { model.offerInstallation(of: tool, before: installation.nextServer) }
+                    .buttonStyle(MainButtonStyle(isPrimary: true))
+            } else {
+                Button("Open website") { openURL(program.page) }
+                    .buttonStyle(MainButtonStyle(isPrimary: true))
+            }
         case .running:
             Button("Stop") { model.closeInstallation() }
                 .buttonStyle(MainButtonStyle())
@@ -119,6 +161,10 @@ struct InstallView: View {
                     model.signIn(to: harness)
                 }
                 .buttonStyle(MainButtonStyle())
+            }
+            if let server = installation.nextServer, !finishesInAnotherWindow {
+                Button("Add language server") { model.offerInstallation(of: server) }
+                    .buttonStyle(MainButtonStyle())
             }
             Button("Done") { closeFinishedInstallation() }
                 .buttonStyle(MainButtonStyle(isPrimary: true))

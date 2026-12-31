@@ -19,7 +19,10 @@ public enum SampleDataScene
     SettingsSessions,
     SettingsEditor,
     SettingsAgents,
+    SettingsLanguages,
     SettingsFiles,
+    MissingLanguage,
+    InstallLanguage,
     Environment,
     Project,
     Importing,
@@ -54,6 +57,13 @@ public enum SampleDataScene
 /// <summary>Made-up projects and sessions, only used for screenshots.</summary>
 public static partial class SampleData
 {
+    /// <summary>Rust and a few others are missing, so that the pictures show how to install them.</summary>
+    private static readonly ValueMap<string, InstalledTool> SampleTools = ValueMap<string, InstalledTool>.Empty
+        .Setting("Git", new InstalledTool("2.56.1", @"C:\Program Files\Git\cmd\git.exe"))
+        .Setting("Go", new InstalledTool("1.27.5", @"C:\Program Files\Go\bin\go.exe"))
+        .Setting("Node.js", new InstalledTool("26.15.1", @"C:\Program Files\nodejs\node.exe"))
+        .Setting("Python", new InstalledTool("3.15.2", @"C:\Users\sam\.local\bin\python.exe"));
+
     /// <summary>The user sees these paths, so they look like real ones. The folder does not exist.</summary>
     private const string ProjectsFolder = @"C:\Users\Sam\code";
     /// <summary>Where the sessions with their own copy work. It is not shown, and does not exist either.</summary>
@@ -200,6 +210,20 @@ public static partial class SampleData
                 break;
             case SampleDataScene.SettingsAgents:
                 model.Page = new AppPage.Settings(SettingsPage.Agents);
+                break;
+            case SampleDataScene.SettingsLanguages:
+                model.DeveloperTools.ShowSamples(SampleTools, []);
+                model.Page = new AppPage.Settings(SettingsPage.Languages);
+                break;
+            case SampleDataScene.MissingLanguage:
+            case SampleDataScene.InstallLanguage:
+                DeveloperTool rust = DeveloperTool.All.First(tool => tool.Name == "Rust");
+                model.DeveloperTools.ShowSamples(SampleTools, [rust]);
+                model.Page = new AppPage.NewSession();
+                if (scene == SampleDataScene.InstallLanguage)
+                {
+                    model.Installation = new Installation(InstallRecipe.OfficialFor(rust));
+                }
                 break;
             case SampleDataScene.SettingsFiles:
                 model.Page = new AppPage.Settings(SettingsPage.Files);

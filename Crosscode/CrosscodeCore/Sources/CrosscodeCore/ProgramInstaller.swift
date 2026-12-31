@@ -4,12 +4,22 @@ import Foundation
 public enum InstallTarget: Sendable, Equatable {
     case harness(HarnessKind)
     case languageServer(LanguageServerKind)
+    case tool(DeveloperTool)
 
     public var name: String {
         switch self {
         case .harness(let harness): return harness.name
         case .languageServer(let server): return "\(server.languageName) language server"
+        case .tool(let tool): return tool.name
         }
+    }
+
+    /// The name as it reads in the middle of a sentence.
+    public var nameInSentence: String {
+        if case .languageServer = self {
+            return "the " + name
+        }
+        return name
     }
 }
 
@@ -46,6 +56,16 @@ public struct InstallRecipe: Sendable, Equatable {
             // Homebrew can ask questions, and nobody could answer them here.
             extraEnvironment: ["NONINTERACTIVE": "1"],
             folder: server.installation.runsInProject ? rootFolder : NSHomeDirectory()
+        )
+    }
+
+    public static func official(for tool: DeveloperTool) -> InstallRecipe {
+        return InstallRecipe(
+            target: .tool(tool),
+            command: tool.installation.command,
+            instructionsPage: tool.installation.instructionsPage,
+            // Homebrew can ask questions, and nobody could answer them here.
+            extraEnvironment: ["NONINTERACTIVE": "1"]
         )
     }
 
@@ -129,6 +149,20 @@ public enum ProgramInstaller {
         if result.exitCode != 0 {
             let details = removeColorCodes(result.output).trimmingCharacters(in: .whitespacesAndNewlines)
             throw CrosscodeError("The installer stopped with an error. \(details.suffix(maxErrorCharacters))")
+        }
+        var settingsProblem: String?
+        if case .tool(let tool) = recipe.target, tool.setup != nil {
+            do {
+                try TerminalSettings.standard.save(DeveloperTool.currentSetups())
+            } catch {
+                settingsProblem = "\(tool.name) is installed, but Crosscode could not add it to your Terminal settings: "
+                    + error.localizedDescription
+            }
+        }
+        // The installer may have added its folder to the search path, but this app still has the old one.
+        await ToolFinder.shared.refresh()
+        if let settingsProblem {
+            throw CrosscodeError(settingsProblem)
         }
     }
 

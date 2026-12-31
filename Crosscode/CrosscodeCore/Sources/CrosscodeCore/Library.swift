@@ -336,6 +336,8 @@ public enum ProjectMaker {
         if isTooBroad(folder) {
             throw CrosscodeError("This folder holds more than one project. Choose a folder inside it.")
         }
+        // Without git, every project would look like one that does not use it.
+        _ = try Git.findProgram()
         let git = Git(folder: folder)
         guard let topFolder = try? await git.topFolder(), !isTooBroad(topFolder) else {
             return .doesNotUseGit

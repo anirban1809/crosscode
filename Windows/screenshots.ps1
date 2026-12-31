@@ -88,6 +88,9 @@ Take 44 pluginInChat project hidden plugin-in-chat
 Take 45 pluginFormInChat project hidden plugin-form-in-chat
 Take 46 pluginInfo project hidden plugin-info
 Take 47 pluginVersions project hidden plugin-versions
+Take 48 settingsLanguages project hidden settings-languages
+Take 49 missingLanguage project hidden missing-language
+Take 50 installLanguage project hidden install-language
 
 if ($failedPictures.Count -gt 0) {
     throw "These pictures could not be taken:`n$($failedPictures -join "`n")"

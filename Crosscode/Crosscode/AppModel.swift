@@ -33,6 +33,7 @@ final class AppModel {
         case sessions
         case editor
         case agents
+        case languages
         case files
 
         var label: String {
@@ -41,6 +42,7 @@ final class AppModel {
             case .sessions: return "Sessions"
             case .editor: return "Editor"
             case .agents: return "Agents"
+            case .languages: return "Git and languages"
             case .files: return "Files"
             }
         }
@@ -51,6 +53,7 @@ final class AppModel {
             case .sessions: return "bubble.left"
             case .editor: return "curlybraces"
             case .agents: return "cpu"
+            case .languages: return "hammer"
             case .files: return "folder"
             }
         }
@@ -160,6 +163,7 @@ final class AppModel {
     let code = CodeBrowser()
     let terminals = TerminalStore()
     let agentSignIn = AgentSignIn()
+    let developerTools = DeveloperTools()
 
     struct SelectedText: Equatable {
         /// The message that the text is in.
@@ -247,6 +251,7 @@ final class AppModel {
         // The message box suggests them, and chats from before can have one in them.
         reloadPlugins()
         refreshHarnesses()
+        Task { await developerTools.look() }
     }
 
     /// Work that was running when the app closed is not running any more.
@@ -715,7 +720,7 @@ final class AppModel {
         enum Phase: Equatable {
             case asking
             /// The install command cannot work without this program.
-            case needsProgram(LanguageServerKind.NeededProgram)
+            case needsProgram(NeededProgram)
             case running(String)
             case finished
             case failed(String)
@@ -723,6 +728,8 @@ final class AppModel {
 
         var recipe: InstallRecipe
         var phase: Phase = .asking
+        /// The language server that the user may want after this. Nil when there is none, or when it is here already.
+        var nextServer: LanguageServerKind?
         var id: String { return recipe.target.name }
     }
 
@@ -732,8 +739,26 @@ final class AppModel {
 
     func offerInstallation(of server: LanguageServerKind) {
         installation = Installation(recipe: code.help.installRecipe(for: server))
-        let neededProgram = server.installation.neededProgram
-        if neededProgram.isMissing {
+        askForNeededProgram(server.installation.neededProgram)
+        installation?.nextServer = server
+    }
+
+    /// `nextServer` is the language server that the user wanted to install, when it needs this tool first.
+    func offerInstallation(of tool: DeveloperTool, before nextServer: LanguageServerKind? = nil) {
+        installation = Installation(recipe: InstallRecipe.official(for: tool))
+        installation?.nextServer = nextServer
+        askForNeededProgram(tool.installation.neededProgram)
+    }
+
+    /// Finds out which languages the project of a new session uses.
+    func readProjectLanguages() {
+        if !usesSampleData {
+            developerTools.readProject(at: project(newSession.projectID)?.folder)
+        }
+    }
+
+    private func askForNeededProgram(_ neededProgram: NeededProgram?) {
+        if let neededProgram, neededProgram.isMissing {
             installation?.phase = .needsProgram(neededProgram)
         }
     }
@@ -775,16 +800,32 @@ final class AppModel {
             programName = kind.commandName
         case .languageServer(let server):
             if server.installation.finishesInAnotherWindow {
+                developerTools.looksWhenAppOpens = true
                 return
             }
             isMissing = await server.findOnThisMac(rootFolder: recipe.folder) == nil
             programName = server.commands[0].program
+        case .tool(let tool):
+            if tool.installation.finishesInAnotherWindow {
+                developerTools.looksWhenAppOpens = true
+                return
+            }
+            await developerTools.look()
+            isMissing = developerTools.isMissing(tool)
+            programName = tool.programs[0]
         }
         if isMissing {
             throw CrosscodeError("The installer finished, but Crosscode can't find \"\(programName)\".")
         }
         if case .languageServer = recipe.target {
             code.help.serverWasInstalled()
+            installation?.nextServer = nil
+        }
+        if case .tool(let tool) = recipe.target, installation?.nextServer == nil, let server = tool.languageServer {
+            let isServerHere = await server.findOnThisMac(rootFolder: NSHomeDirectory()) != nil
+            // The user may have closed the dialog, and opened it for something else.
+            try Task.checkCancellation()
+            installation?.nextServer = isServerHere ? nil : server
         }
     }
 

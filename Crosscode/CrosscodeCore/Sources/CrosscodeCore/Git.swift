@@ -39,14 +39,20 @@ public struct Git: Sendable {
         ]
     }
 
+    /// Fails when git is not on this Mac.
+    static func findProgram() throws -> String {
+        guard let program = ToolFinder.shared.path(of: "git"), !AppleTools.isStandIn(program) else {
+            throw CrosscodeError("Git is not installed. Install it in Settings, under \"Git and languages\", then try again.")
+        }
+        return program
+    }
+
     /// Some commands, such as a search, end with their own exit code when they find nothing.
     @discardableResult
     public func run(
         _ arguments: [String], input: String = "", exitCodeForNothingFound: Int32? = nil
     ) async throws -> String {
-        guard let program = ToolFinder.shared.path(of: "git") else {
-            throw CrosscodeError("Git is not installed. Install the Xcode command line tools, then try again.")
-        }
+        let program = try Git.findProgram()
         let request = CommandRequest(program: program, arguments: recordOptions + arguments, folder: folder, input: input)
         let result = try await CommandRunner.run(request)
         if result.exitCode != 0 && result.exitCode != exitCodeForNothingFound {

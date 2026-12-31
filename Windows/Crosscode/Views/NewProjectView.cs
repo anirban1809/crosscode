@@ -51,6 +51,8 @@ public sealed class NewProjectView : View
         this.OnChange(() => name.Value, _ => problem.Value = null);
         this.OnChange(() => parentFolder.Value, _ => problem.Value = null);
         this.OnChange(() => existingFolder.Value, _ => WindowThread.Start(CheckExistingFolder));
+        // Without git, Crosscode could not tell whether the folder uses it.
+        this.OnChange(IsGitMissing, _ => WindowThread.Start(CheckExistingFolder));
     }
 
     // MARK: Parts
@@ -120,8 +122,12 @@ public sealed class NewProjectView : View
         text.Watch(shown => shown.Text = ShownProblem() ?? "");
         Border icon = Ui.Box(Ui.Icon("exclamationmark.circle", 15).Foreground(Theme.Bad))
             .Sized(height: lineHeight).Align(vertical: VerticalAlignment.Top);
-        return Ui.Row(8, icon, text.Grows()).ShownWhen(() => ShownProblem() is not null);
+        Button installButton = Buttons.Main("Install Git", () => Model.OfferInstallation(DeveloperTool.Git))
+            .ShownWhen(IsGitMissing);
+        return Ui.Row(8, icon, text.Grows(), installButton).ShownWhen(() => ShownProblem() is not null);
     }
+
+    private static bool IsGitMissing() => Model.DeveloperTools.IsMissing(DeveloperTool.Git);
 
     // MARK: Texts
 
@@ -175,7 +181,14 @@ public sealed class NewProjectView : View
         return ProjectMaker.ProblemWithName(name.Value, parentFolder.Value);
     }
 
-    private string? ShownProblem() => problem.Value ?? NameProblem();
+    private string? ShownProblem()
+    {
+        if (IsGitMissing())
+        {
+            return "Crosscode needs Git to keep track of changes, and it is not on this computer.";
+        }
+        return problem.Value ?? NameProblem();
+    }
 
     private bool CanAdd()
     {

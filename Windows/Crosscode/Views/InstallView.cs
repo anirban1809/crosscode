@@ -52,6 +52,14 @@ public sealed class InstallView : View
     /// <summary>What the command does to this computer.</summary>
     private static string EffectOf(InstallTarget target)
     {
+        if (target is InstallTarget.Tool { Kind: var tool })
+        {
+            string start = $"It downloads {tool.Name} from the internet and adds it to your search path, "
+                + "so that agents and new terminals can use it. ";
+            return start + (tool.NeededPrograms.IsEmpty
+                ? "It doesn't need an administrator password."
+                : "Windows may ask you to allow the installation.");
+        }
         if (target is not InstallTarget.LanguageServer server)
         {
             return "It downloads the program into your user folder and may add that folder to your search path. "
@@ -80,18 +88,35 @@ public sealed class InstallView : View
                     Ui.Paragraph(EffectOf(recipe.Target), color: Theme.Soft));
             case InstallationPhase.NeedsProgram needed:
                 string program = needed.Program.Name;
-                return Ui.Paragraph(
-                    $"The {recipe.Target.Name} is installed with {program}, which is not on this computer. "
-                    + $"Install {program} from its website, then try again.");
+                string start = $"To install {recipe.Target.NameInSentence}, Crosscode needs {program} on this computer. ";
+                return Ui.Paragraph(start + (needed.Program.Tool is null
+                    ? $"Install {program} from its website, then try again."
+                    : "It can install that for you first."));
             case InstallationPhase.Running:
                 return MakeProgress();
             case InstallationPhase.Failed failed:
                 return Ui.Scroll(Ui.Paragraph(failed.Reason).Selectable()).MaxHeight(140);
             default:
-                return Ui.Paragraph(recipe.Target is InstallTarget.Harness
-                    ? "If you haven't used it on this computer before, sign in first."
-                    : "Crosscode is starting it for the open file. The first time can take a moment.");
+                return MakeFinishedContent(installation);
         }
+    }
+
+    private static UIElement MakeFinishedContent(Installation installation)
+    {
+        switch (installation.Recipe.Target)
+        {
+            case InstallTarget.Harness:
+                return Ui.Paragraph("If you haven't used it on this computer before, sign in first.");
+            case InstallTarget.LanguageServer:
+                return Ui.Paragraph("Crosscode is starting it for the open file. The first time can take a moment.");
+        }
+        TextBlock? serverNote = installation.NextServer is not { } server ? null : Ui.Paragraph(
+            "To also see mistakes and suggestions in the editor, "
+            + $"add the {server.LanguageName} language server.", color: Theme.Soft);
+        return Ui.Column(10,
+            Ui.Paragraph(
+                "Agents can use it from now on. A terminal that is already open has to be opened again."),
+            serverNote);
     }
 
     private static Stack MakeProgress()
@@ -126,7 +151,7 @@ public sealed class InstallView : View
                 return
                 [
                     Buttons.Main("Close", Model.CloseInstallation).PressedByEscape(),
-                    Buttons.Main("Open website", () => WebPage.Open(needed.Program.Page), isPrimary: true)
+                    MakeNeededProgramButton(needed.Program, installation.NextServer)
                 ];
             case InstallationPhase.Running:
                 return [Buttons.Main("Stop", Model.CloseInstallation)];
@@ -137,13 +162,28 @@ public sealed class InstallView : View
                     Buttons.Main("Try again", Model.ConfirmInstallation, isPrimary: true)
                 ];
             default:
-                return MakeFinishedButtons(installation.Recipe.Target);
+                return MakeFinishedButtons(installation);
         }
     }
 
-    private static List<Button> MakeFinishedButtons(InstallTarget target)
+    private static Button MakeNeededProgramButton(NeededProgram program, LanguageServerKind? nextServer)
     {
+        if (program.Tool is { } tool)
+        {
+            return Buttons.Main(
+                $"Install {tool.Name}", () => Model.OfferInstallation(tool, nextServer), isPrimary: true);
+        }
+        return Buttons.Main("Open website", () => WebPage.Open(program.Page), isPrimary: true);
+    }
+
+    private static List<Button> MakeFinishedButtons(Installation installation)
+    {
+        InstallTarget target = installation.Recipe.Target;
         List<Button> buttons = [];
+        if (installation.NextServer is { } server)
+        {
+            buttons.Add(Buttons.Main("Add language server", () => Model.OfferInstallation(server)));
+        }
         if (target is InstallTarget.Harness harness)
         {
             buttons.Add(Buttons.Main("Sign in", () =>

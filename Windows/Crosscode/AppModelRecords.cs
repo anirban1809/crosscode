@@ -37,7 +37,7 @@ public abstract record InstallationPhase
 {
     public sealed record Asking : InstallationPhase;
     /// <summary>The install command cannot work without this program.</summary>
-    public sealed record NeedsProgram(LanguageServerKindNeededProgram Program) : InstallationPhase;
+    public sealed record NeedsProgram(NeededProgram Program) : InstallationPhase;
     /// <param name="Line">What the installer said last.</param>
     public sealed record Running(string Line) : InstallationPhase;
     public sealed record Finished : InstallationPhase;
@@ -48,5 +48,7 @@ public abstract record InstallationPhase
 public sealed record Installation(InstallRecipe Recipe)
 {
     public InstallationPhase Phase { get; init; } = new InstallationPhase.Asking();
+    /// <summary>The language server that the user may want after this. Null when there is none, or when it is here already.</summary>
+    public LanguageServerKind? NextServer { get; init; }
     public string Id => Recipe.Target.Name;
 }

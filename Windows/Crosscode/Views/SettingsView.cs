@@ -13,6 +13,7 @@ public sealed class SettingsView : View
             SettingsPage.Sessions => MakeSessions(),
             SettingsPage.Editor => MakeEditor(),
             SettingsPage.Agents => MakeAgents(),
+            SettingsPage.Languages => MakeLanguages(),
             _ => MakeFiles()
         };
         Child = Pages.Page(page.Label(), sections);
@@ -324,6 +325,49 @@ public sealed class SettingsView : View
             return $"{modelCount}. To add your accounts, run \"{harness.Kind.LoginCommand()}\" in a terminal.";
         }
         return $"{modelCount} on your account";
+    }
+
+    // MARK: Git and languages
+
+    private static Stack MakeLanguages()
+    {
+        IEnumerable<DeveloperTool> languages = DeveloperTool.All.Where(tool => tool != DeveloperTool.Git);
+        Button refreshButton = Buttons.Main("Refresh", () => WindowThread.Start(Model.DeveloperTools.LookAgain))
+            .EnabledWhen(() => !Model.DeveloperTools.IsLooking);
+        return Ui.Column(48,
+            new SettingsSection("", MakeToolRow(DeveloperTool.Git)),
+            new SettingsSection("Languages",
+            [
+                .. languages.Select(MakeToolRow),
+                new SettingsRow(
+                    "Look for them again", refreshButton, "After you installed something outside Crosscode")
+            ]));
+    }
+
+    /// <summary>Git or a language, with its version or a button to install it.</summary>
+    private static SettingsRow MakeToolRow(DeveloperTool tool)
+    {
+        TextBlock version = Ui.Text("", color: Theme.Soft);
+        version.Watch(text => text.Text = Model.DeveloperTools.Find(tool)?.Version ?? "");
+        Dynamic control = Dynamic.Show<bool>(
+            () => Model.DeveloperTools.IsMissing(tool),
+            isMissing => isMissing
+                ? Buttons.Main("Install", () => Model.OfferInstallation(tool)).Named($"Install {tool.Name}")
+                : version);
+        return new SettingsRow(tool.Name, control, () => DetailsOf(tool));
+    }
+
+    private static string DetailsOf(DeveloperTool tool)
+    {
+        if (Model.DeveloperTools.Installed is null)
+        {
+            return "Checking";
+        }
+        if (Model.DeveloperTools.Find(tool) is { } installed)
+        {
+            return installed.Path;
+        }
+        return tool.Purpose.Length == 0 ? "Not installed" : $"{tool.Purpose}. Not installed.";
     }
 
     // MARK: Files

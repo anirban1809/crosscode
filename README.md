@@ -42,6 +42,7 @@ You need at least one of them. If an agent is missing, Crosscode can install it 
 - **Check every change.** Set a command such as `npm test`, and Crosscode runs it after each change and shows the result.
 - **Use your skills everywhere.** Type `/` and the name of a skill to use it with any agent, not only the one that has it.
 - **Make plugins.** Describe what you want, and an agent writes the plugin while you watch a live preview. Type `@` and its name to use it right in a chat. Click a plugin to read about it and its author, see what changed in each version, or go back to an earlier one.
+- **Set up git and programming languages.** If a project needs something that is not on your computer, Crosscode offers to install it, and shows you the command first. It then sets up the search path and variables, for agents and for your terminal. It knows Git, C and C++, Go, Java, .NET, Node.js, PHP, Python, Ruby, Rust and Swift.
 - **Use the terminal.** It opens next to or below your work, and is based on the engine of [Ghostty](https://ghostty.org).
 - **Make it yours.** Choose light or dark, and one of five color schemes: Crosscode, Catppuccin, Gruvbox, Nord or Solarized.
 

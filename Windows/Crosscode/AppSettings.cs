@@ -141,6 +141,13 @@ public static class AppSettings
         set => File.Save(value);
     }
 
+    /// <summary>The languages that the user does not want to be asked about again when a project uses them.</summary>
+    public static ValueList<string> HiddenToolOffers
+    {
+        get => File.Read(ValueList<string>.Empty);
+        set => File.Save(value);
+    }
+
     // MARK: How the window looks
 
     public static MainViewKind MainView

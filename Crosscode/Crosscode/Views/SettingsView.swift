@@ -12,6 +12,7 @@ struct SettingsView: View {
         case .sessions: SessionSettings()
         case .editor: EditorSettings()
         case .agents: AgentSettings()
+        case .languages: LanguageSettings()
         case .files: FileSettings()
         }
     }
@@ -243,6 +244,64 @@ private struct AgentSettings: View {
             }
             return count == 1 ? "1 model on your account" : "\(count) models on your account"
         }
+    }
+}
+
+private struct LanguageSettings: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        SettingsPageLayout(page: .languages) {
+            SettingsSection {
+                ToolRow(tool: .git)
+            }
+            SettingsSection(title: "Languages") {
+                ForEach(DeveloperTool.all.filter { $0 != .git }) { tool in
+                    ToolRow(tool: tool)
+                }
+                SettingsRow(title: "Look for them again", details: "After you installed something outside Crosscode") {
+                    Button("Refresh") { Task { await model.developerTools.lookAgain() } }
+                        .buttonStyle(MainButtonStyle())
+                        .disabled(model.developerTools.isLooking)
+                }
+            }
+        }
+    }
+}
+
+/// Git or a language, with its version or a button to install it.
+private struct ToolRow: View {
+    @Environment(AppModel.self) private var model
+    var tool: DeveloperTool
+
+    var body: some View {
+        SettingsRow(title: tool.name, details: details) {
+            HStack(spacing: 20) {
+                if let installedTool {
+                    Text(installedTool.version).foregroundStyle(Theme.soft)
+                }
+                if model.developerTools.isMissing(tool) {
+                    Button(installedTool == nil ? "Install" : "Install newer") { model.offerInstallation(of: tool) }
+                        .buttonStyle(MainButtonStyle())
+                        .accessibilityLabel("Install \(tool.name)")
+                }
+            }
+        }
+    }
+
+    private var installedTool: InstalledTool? { return model.developerTools.installed?[tool.name] }
+
+    private var details: String {
+        if model.developerTools.installed == nil {
+            return "Checking"
+        }
+        guard let installedTool else {
+            return tool.purpose.isEmpty ? "Not installed" : "\(tool.purpose). Not installed."
+        }
+        if installedTool.isOld {
+            return "The old version that comes with macOS"
+        }
+        return (installedTool.path as NSString).abbreviatingWithTildeInPath
     }
 }
 

@@ -21,6 +21,7 @@ enum AppSettings {
     static let terminalTextSize = "terminalTextSize"
     static let languageServers = "languageServers"
     private static let hiddenServerOffersName = "hiddenServerOffers"
+    private static let hiddenToolOffersName = "hiddenToolOffers"
     static let sidebarWidth = "sidebarWidth"
     static let showsEachAgent = "showsEachAgent"
     static let changesWidth = "changesWidth"
@@ -112,6 +113,12 @@ enum AppSettings {
     static var hiddenServerOffers: [String] {
         get { return UserDefaults.standard.stringArray(forKey: hiddenServerOffersName) ?? [] }
         set { UserDefaults.standard.set(newValue, forKey: hiddenServerOffersName) }
+    }
+
+    /// The languages that the user does not want to be asked about again when a project uses them.
+    static var hiddenToolOffers: [String] {
+        get { return UserDefaults.standard.stringArray(forKey: hiddenToolOffersName) ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: hiddenToolOffersName) }
     }
 
     /// These settings are on until the user turns them off.

@@ -47,7 +47,14 @@ struct NewProjectView: View {
             if isGitChoiceVisible {
                 gitChoice
             }
-            if let shownProblem {
+            if model.developerTools.isMissing(.git) {
+                HStack(spacing: 12) {
+                    ProblemText("Crosscode needs Git to keep track of changes, and it is not on this Mac.")
+                    Spacer(minLength: 0)
+                    Button("Install Git") { model.offerInstallation(of: .git) }
+                        .buttonStyle(MainButtonStyle())
+                }
+            } else if let shownProblem {
                 ProblemText(shownProblem)
             }
         } buttons: {
@@ -67,6 +74,10 @@ struct NewProjectView: View {
         }
         .onAppear(perform: suggestParentFolder)
         .task(id: existingFolder) { await checkExistingFolder() }
+        .onChange(of: model.developerTools.isMissing(.git)) {
+            // Without git, Crosscode could not tell whether the folder uses it.
+            Task { await checkExistingFolder() }
+        }
     }
 
     // MARK: Parts
@@ -169,7 +180,7 @@ struct NewProjectView: View {
     private var shownProblem: String? { return problem ?? nameProblem }
 
     private var canAdd: Bool {
-        if isAdding || shownProblem != nil {
+        if isAdding || shownProblem != nil || model.developerTools.isMissing(.git) {
             return false
         }
         switch source {

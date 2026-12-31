@@ -4,41 +4,69 @@ import Foundation
 ///
 /// An app opened from the Finder does not get the search path from the user's
 /// terminal settings, so tools like `claude` and `go` would seem to be missing.
-/// This asks the user's shell for its path once and remembers it.
+/// This asks the user's shell for its path and remembers it, until something new was installed.
 public final class ToolFinder: @unchecked Sendable {
     public static let shared = ToolFinder()
 
-    public let environment: [String: String]
-    private let folders: [String]
+    private struct Findings {
+        var folders: [String]
+        var environment: [String: String]
+    }
+
+    private let lock = NSLock()
+    private var findings: Findings
 
     private static let pathMarker = "CROSSCODE_PATH="
 
     private init() {
-        var foldersToSearch = ToolFinder.askShellForFolders()
+        findings = ToolFinder.look()
+    }
+
+    /// The variables that every program gets.
+    public var environment: [String: String] { return lock.withLock { findings.environment } }
+
+    /// Reads the search path again. Call this after something was installed. It can take some seconds.
+    public func refresh() async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global().async {
+                let newFindings = ToolFinder.look()
+                self.lock.withLock { self.findings = newFindings }
+                continuation.resume()
+            }
+        }
+    }
+
+    private static func look() -> Findings {
+        var foldersToSearch = askShellForFolders()
+        // Crosscode's own tools also have to work when the shell does not know about them.
+        let setups = DeveloperTool.currentSetups()
         let currentPath = ProcessInfo.processInfo.environment["PATH"] ?? ""
         let home = NSHomeDirectory()
         let commonFolders = [
-            home + "/.local/bin", home + "/.opencode/bin", "/opt/homebrew/bin", "/usr/local/bin", "/usr/local/go/bin",
-            "/usr/bin", "/bin", "/usr/sbin", "/sbin"
+            home + "/.local/bin", home + "/.opencode/bin", home + "/.cargo/bin", home + "/.dotnet",
+            "/opt/homebrew/bin", "/usr/local/bin", "/usr/local/go/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"
         ]
-        for folder in currentPath.components(separatedBy: ":") + commonFolders {
+        for folder in setups.flatMap(\.searchFolders) + currentPath.components(separatedBy: ":") + commonFolders {
             if !folder.isEmpty && !foldersToSearch.contains(folder) {
                 foldersToSearch.append(folder)
             }
         }
-        folders = foldersToSearch
 
         var newEnvironment = ProcessInfo.processInfo.environment
+        for (name, value) in setups.flatMap(\.variables) where newEnvironment[name] == nil {
+            newEnvironment[name] = value
+        }
         newEnvironment["PATH"] = foldersToSearch.joined(separator: ":")
         // Never let git wait for a password that nobody can type.
         newEnvironment["GIT_TERMINAL_PROMPT"] = "0"
         // These tell Claude Code it is running inside another Claude Code session.
         newEnvironment.removeValue(forKey: "CLAUDECODE")
         newEnvironment.removeValue(forKey: "CLAUDE_CODE_ENTRYPOINT")
-        environment = newEnvironment
+        return Findings(folders: foldersToSearch, environment: newEnvironment)
     }
 
     public func path(of program: String) -> String? {
+        let folders = lock.withLock { findings.folders }
         for folder in folders {
             let candidate = folder + "/" + program
             if FileManager.default.isExecutableFile(atPath: candidate) {

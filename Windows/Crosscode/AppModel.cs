@@ -128,6 +128,7 @@ public sealed partial class AppModel : Observable
     public CodeBrowser Code { get; } = new();
     public TerminalStore Terminals { get; } = new();
     public AgentSignIn AgentSignIn { get; } = new();
+    public DeveloperTools DeveloperTools { get; } = new();
 
     /// <summary>True while showing made-up data for screenshots, which has no files on disk.</summary>
     public bool UsesSampleData { get; set; }
@@ -179,6 +180,7 @@ public sealed partial class AppModel : Observable
         // The message box suggests them, and chats from before can have one in them.
         ReloadPlugins();
         RefreshHarnesses();
+        WindowThread.Start(DeveloperTools.Look);
     }
 
     /// <summary>Work that was running when the app closed is not running any more.</summary>

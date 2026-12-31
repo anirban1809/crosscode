@@ -22,7 +22,10 @@ enum SampleData {
         case settingsSessions
         case settingsEditor
         case settingsAgents
+        case settingsLanguages
         case settingsFiles
+        case missingLanguage
+        case installLanguage
         case environment
         case project
         case importing
@@ -150,6 +153,16 @@ enum SampleData {
             model.page = .settings(.editor)
         case .settingsAgents:
             model.page = .settings(.agents)
+        case .settingsLanguages:
+            model.developerTools.showSamples(installedTools)
+            model.page = .settings(.languages)
+        case .missingLanguage, .installLanguage:
+            let languages = DeveloperTool.all.filter { $0.name == "Go" }
+            model.developerTools.showSamples(["Git": installedTools["Git"]].compactMapValues { $0 }, projectLanguages: languages)
+            model.page = .newSession
+            if scene == .installLanguage, let go = languages.first {
+                model.offerInstallation(of: go)
+            }
         case .settingsFiles:
             model.page = .settings(.files)
         case .environment:
@@ -216,6 +229,15 @@ enum SampleData {
             model.fileNames[session.id] = FileNames(folder: parcelAPI.folder, files: files)
         }
     }
+
+    private static let installedTools: [String: InstalledTool] = [
+        "Git": InstalledTool(version: "2.50.1", path: "/usr/bin/git"),
+        "C and C++": InstalledTool(version: "17.0.0", path: "/usr/bin/cc"),
+        "Go": InstalledTool(version: "1.27.5", path: DeveloperTool.ownFolder + "/go/bin/go"),
+        "Node.js": InstalledTool(version: "26.15.1", path: "/opt/homebrew/bin/node"),
+        "Python": InstalledTool(version: "3.9.6", path: "/usr/bin/python3", isOld: true),
+        "Swift": InstalledTool(version: "6.2.3", path: "/usr/bin/swift")
+    ]
 
     private static let skills: [Skill] = [
         skill("carrier-api", "How to add a new carrier to the parcel API, with its retries and its tests.", .project, .claudeCode),

@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
@@ -56,6 +57,7 @@ public sealed class ToolFinder
         {
             variables[(string)entry.Key] = (string?)entry.Value ?? "";
         }
+        AddNewVariables(variables);
         variables["PATH"] = string.Join(Path.PathSeparator, newFolders);
         // Never let git wait for a password that nobody can type.
         variables["GIT_TERMINAL_PROMPT"] = "0";
@@ -67,6 +69,24 @@ public sealed class ToolFinder
         {
             folders = newFolders;
             environment = variables;
+        }
+    }
+
+    /// <summary>Adds what installers have set since the app started, such as JAVA_HOME.</summary>
+    private static void AddNewVariables(Dictionary<string, string> variables)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        // The settings of the user come before those of the computer.
+        foreach (EnvironmentVariableTarget owner in (EnvironmentVariableTarget[])
+            [EnvironmentVariableTarget.User, EnvironmentVariableTarget.Machine])
+        {
+            foreach (DictionaryEntry entry in System.Environment.GetEnvironmentVariables(owner))
+            {
+                variables.TryAdd((string)entry.Key, (string?)entry.Value ?? "");
+            }
         }
     }
 
@@ -124,7 +144,17 @@ public sealed class ToolFinder
                 result.Add(folder);
             }
         }
-        return result;
+        return MoveStoreFolderToEnd(result);
+    }
+
+    /// <summary>
+    /// Windows has a "python" in this folder that only opens the Microsoft Store. It must not hide a real one.
+    /// </summary>
+    internal static List<string> MoveStoreFolderToEnd(List<string> folders)
+    {
+        bool IsStoreFolder(string folder) => folder.TrimEnd('\\')
+            .EndsWith(@"\Microsoft\WindowsApps", StringComparison.OrdinalIgnoreCase);
+        return [.. folders.Where(folder => !IsStoreFolder(folder)), .. folders.Where(IsStoreFolder)];
     }
 
     private static List<string> SplitPath(string? path)

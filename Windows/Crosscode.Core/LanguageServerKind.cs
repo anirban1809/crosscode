@@ -10,7 +10,7 @@ public sealed record LanguageServerKindCommand(string Program)
 
 /// <summary>How to get a language server. The command is for PowerShell.</summary>
 public sealed record LanguageServerKindInstallation(
-    string Command, Uri InstructionsPage, LanguageServerKindNeededProgram NeededProgram)
+    string Command, Uri InstructionsPage, NeededProgram NeededProgram)
 {
     /// <summary>
     /// A Rust project can ask for its own version of Rust, and the server has to be added to that
@@ -18,12 +18,6 @@ public sealed record LanguageServerKindInstallation(
     /// finds there, and those can make it download from somewhere else.
     /// </summary>
     public bool RunsInProject { get; init; }
-}
-
-/// <summary>A program that has to be on this computer before the install command can work.</summary>
-public sealed record LanguageServerKindNeededProgram(string Program, string Name, Uri Page)
-{
-    public bool IsMissing => ToolFinder.Shared.PathOf(Program) is null;
 }
 
 /// <summary>
@@ -57,17 +51,7 @@ public sealed record LanguageServerKind
     /// <summary>npm puts the programs of its packages here.</summary>
     private static readonly string OwnNodeProgramFolder = Path.Combine(OwnFolder, "node_modules", ".bin");
 
-    /// <summary>
-    /// Everything after the name of the package. Nobody could answer a question of winget here. It does not
-    /// accept agreements either, because that is up to the user. Winget then stops and says what is missing.
-    /// </summary>
-    private const string WingetOptions = "--exact --source winget --disable-interactivity";
-
-    /// <summary>Installs programs. It is a part of Windows, but some computers do not have it.</summary>
-    private static readonly LanguageServerKindNeededProgram Winget = new(
-        "winget", "App Installer", new Uri("https://learn.microsoft.com/windows/package-manager/winget/"));
-
-    private static readonly LanguageServerKindNeededProgram Node = new("npm", "Node.js", new Uri("https://nodejs.org"));
+    private static readonly NeededProgram Node = new("npm", "Node.js", new Uri("https://nodejs.org"));
 
     // In PowerShell, "npm" is a script that older versions of Windows refuse to run. "npm.cmd" always works.
     private static readonly string NpmInstall = $"npm.cmd install --engine-strict --prefix {Quoted(OwnFolder)}";
@@ -81,7 +65,7 @@ public sealed record LanguageServerKind
             Installation = new LanguageServerKindInstallation(
                 $"$env:GOBIN = {Quoted(OwnProgramFolder)}; go install golang.org/x/tools/gopls@latest",
                 new Uri("https://go.dev/gopls/"),
-                new LanguageServerKindNeededProgram("go", "Go", new Uri("https://go.dev/dl/")))
+                new NeededProgram("go", "Go", new Uri("https://go.dev/dl/")))
         },
         new LanguageServerKind
         {
@@ -92,7 +76,7 @@ public sealed record LanguageServerKind
             Installation = new LanguageServerKindInstallation(
                 "rustup component add rust-analyzer",
                 new Uri("https://rust-analyzer.github.io"),
-                new LanguageServerKindNeededProgram("rustup", "rustup", new Uri("https://rustup.rs")))
+                new NeededProgram("rustup", "rustup", new Uri("https://rustup.rs")))
             {
                 RunsInProject = true
             }
@@ -104,8 +88,8 @@ public sealed record LanguageServerKind
             LanguageIds = SameId("swift", ["swift"]),
             RootFiles = ["Package.swift"],
             Installation = new LanguageServerKindInstallation(
-                $"winget install --id Swift.Toolchain {WingetOptions}",
-                new Uri("https://www.swift.org/install/windows/"), Winget)
+                $"winget install --id Swift.Toolchain {DeveloperTool.WingetOptions}",
+                new Uri("https://www.swift.org/install/windows/"), DeveloperTool.Winget)
         },
         new LanguageServerKind
         {
@@ -114,8 +98,8 @@ public sealed record LanguageServerKind
             LanguageIds = SameId("cpp", ["h", "cc", "cpp", "cxx", "hpp"])
                 .Setting("c", "c").Setting("m", "objective-c").Setting("mm", "objective-cpp"),
             Installation = new LanguageServerKindInstallation(
-                $"winget install --id LLVM.LLVM {WingetOptions}",
-                new Uri("https://clangd.llvm.org/installation"), Winget)
+                $"winget install --id LLVM.LLVM {DeveloperTool.WingetOptions}",
+                new Uri("https://clangd.llvm.org/installation"), DeveloperTool.Winget)
         },
         new LanguageServerKind
         {
@@ -149,7 +133,7 @@ public sealed record LanguageServerKind
             Installation = new LanguageServerKindInstallation(
                 "gem install ruby-lsp",
                 new Uri("https://shopify.github.io/ruby-lsp/"),
-                new LanguageServerKindNeededProgram("gem", "Ruby", new Uri("https://rubyinstaller.org")))
+                new NeededProgram("gem", "Ruby", new Uri("https://rubyinstaller.org")))
         }
     ];
 

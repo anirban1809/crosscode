@@ -386,6 +386,8 @@ public static class ProjectMaker
         {
             throw new CrosscodeError("This folder holds more than one project. Choose a folder inside it.");
         }
+        // Without git, every project would look like one that does not use it.
+        Git.FindProgram();
         var git = new Git(folder);
         string topFolder;
         try

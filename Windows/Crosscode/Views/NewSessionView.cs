@@ -19,6 +19,7 @@ public sealed class NewSessionView : View
 
         Stack content = Ui.Column(24,
             heading,
+            Dynamic.Show(() => Model.DeveloperTools.OfferedTool, tool => tool is null ? null : MakeMissingToolNote(tool)),
             Dynamic.Show(
                 () => Model.Library.Projects.IsEmpty,
                 hasNoProjects => hasNoProjects ? MakeNoProjects() : MakeMessageBox()));
@@ -38,6 +39,25 @@ public sealed class NewSessionView : View
             VerticalAlignment = VerticalAlignment.Top
         };
         Child = Ui.Layers(page, topBar);
+        Model.ReadProjectLanguages();
+        this.OnChange(() => CurrentProject()?.Folder, _ => Model.ReadProjectLanguages());
+    }
+
+    /// <summary>Offers to install git, or a language that the project uses.</summary>
+    private static Border MakeMissingToolNote(DeveloperTool tool)
+    {
+        bool isGit = tool == DeveloperTool.Git;
+        TextBlock text = Ui.Paragraph("", 13);
+        text.Watch(shown => shown.Text = isGit
+            ? "Crosscode needs Git to keep track of changes, and it is not on this computer."
+            : $"{CurrentProject()?.Name ?? "This project"} uses {tool.Name}, which is not on this computer.");
+        Button? hideButton = isGit
+            ? null
+            : Buttons.Main("Don't ask again", () => Model.DeveloperTools.HideOfferOf(tool));
+        Button installButton = Buttons.Main("Install...", () => Model.OfferInstallation(tool))
+            .Named($"Install {tool.Name}");
+        return Ui.Box(Ui.Row(10, text.Margin(0, 0, 12, 0).Grows(), hideButton, installButton), 12)
+            .Padding(16, 10, 10, 10).Background(Theme.Note).Bordered(Theme.NoteLine);
     }
 
     private static string Heading()

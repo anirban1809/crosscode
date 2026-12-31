@@ -40,6 +40,9 @@ struct CrosscodeApp: App {
                     #endif
                     model.start()
                 }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                    Task { await model.developerTools.appWasOpened() }
+                }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1440, height: 900)

@@ -7,13 +7,18 @@ public abstract record InstallTarget
 {
     public sealed record Harness(HarnessKind Kind) : InstallTarget;
     public sealed record LanguageServer(LanguageServerKind Kind) : InstallTarget;
+    public sealed record Tool(DeveloperTool Kind) : InstallTarget;
 
     public string Name => this switch
     {
         Harness harness => harness.Kind.Name(),
         LanguageServer server => $"{server.Kind.LanguageName} language server",
+        Tool tool => tool.Kind.Name,
         _ => throw new InvalidOperationException("This target has no name.")
     };
+
+    /// <summary>The name as it reads in the middle of a sentence.</summary>
+    public string NameInSentence => this is LanguageServer ? $"the {Name}" : Name;
 }
 
 /// <summary>How to install one program, using the command its maker publishes for PowerShell.</summary>
@@ -33,6 +38,11 @@ public sealed record InstallRecipe(InstallTarget Target, string Command, Uri Ins
         var recipe = new InstallRecipe(
             new InstallTarget.LanguageServer(server), installation.Command, installation.InstructionsPage);
         return installation.RunsInProject ? recipe with { Folder = rootFolder } : recipe;
+    }
+
+    public static InstallRecipe OfficialFor(DeveloperTool tool)
+    {
+        return new InstallRecipe(new InstallTarget.Tool(tool), tool.Command, tool.InstructionsPage);
     }
 
     public static InstallRecipe OfficialFor(HarnessKind harness)

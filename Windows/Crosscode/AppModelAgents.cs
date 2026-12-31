@@ -197,13 +197,36 @@ public sealed partial class AppModel
 
     public void OfferInstallation(LanguageServerKind server)
     {
-        var offer = new Installation(Code.Help.InstallRecipeFor(server));
-        LanguageServerKindNeededProgram neededProgram = server.Installation.NeededProgram;
-        if (neededProgram.IsMissing)
+        var offer = new Installation(Code.Help.InstallRecipeFor(server)) { NextServer = server };
+        Installation = AskingForNeededProgram(offer, [server.Installation.NeededProgram]);
+    }
+
+    /// <param name="tool">The tool to install.</param>
+    /// <param name="nextServer">
+    /// The language server that the user wanted to install, when it needs this tool first. Null when there is none.
+    /// </param>
+    public void OfferInstallation(DeveloperTool tool, LanguageServerKind? nextServer = null)
+    {
+        var offer = new Installation(InstallRecipe.OfficialFor(tool)) { NextServer = nextServer };
+        Installation = AskingForNeededProgram(offer, tool.NeededPrograms);
+    }
+
+    private static Installation AskingForNeededProgram(Installation offer, ValueList<NeededProgram> neededPrograms)
+    {
+        NeededProgram? missingProgram = neededPrograms.FirstOrDefault(program => program.IsMissing);
+        return missingProgram is null
+            ? offer
+            : offer with { Phase = new InstallationPhase.NeedsProgram(missingProgram) };
+    }
+
+    /// <summary>Finds out which languages the project of a new session uses.</summary>
+    public void ReadProjectLanguages()
+    {
+        if (!UsesSampleData)
         {
-            offer = offer with { Phase = new InstallationPhase.NeedsProgram(neededProgram) };
+            string? folder = Project(NewSession.ProjectId)?.Folder;
+            WindowThread.Start(() => DeveloperTools.ReadProject(folder));
         }
-        Installation = offer;
     }
 
     /// <summary>Runs the install command. The user has seen it and pressed Install.</summary>
@@ -269,6 +292,11 @@ public sealed partial class AppModel
                 isMissing = found is null;
                 programName = server.Commands[0].Program;
                 break;
+            case InstallTarget.Tool { Kind: var tool }:
+                await DeveloperTools.Look();
+                isMissing = DeveloperTools.IsMissing(tool);
+                programName = tool.Programs[0];
+                break;
             default:
                 return;
         }
@@ -279,6 +307,34 @@ public sealed partial class AppModel
         if (recipe.Target is InstallTarget.LanguageServer)
         {
             Code.Help.ServerWasInstalled();
+            SetNextServer(null);
+        }
+        if (recipe.Target is InstallTarget.Tool installed && Installation?.NextServer is null)
+        {
+            SetNextServer(await FindMissingServer(installed.Kind, recipe.Folder, cancellationToken));
+        }
+    }
+
+    /// <summary>Null when there is no language server for the tool, or when it is here already.</summary>
+    private static async Task<LanguageServerKind?> FindMissingServer(
+        DeveloperTool tool, string folder, CancellationToken cancellationToken)
+    {
+        if (tool.LanguageServer is not { } server)
+        {
+            return null;
+        }
+        FoundLanguageServer? found = await Task.Run(
+            () => server.FindOnThisComputer(folder, cancellationToken), CancellationToken.None);
+        // The user may have closed the dialog, and opened it for something else.
+        cancellationToken.ThrowIfCancellationRequested();
+        return found is null ? server : null;
+    }
+
+    private void SetNextServer(LanguageServerKind? server)
+    {
+        if (Installation is not null)
+        {
+            Installation = Installation with { NextServer = server };
         }
     }
 

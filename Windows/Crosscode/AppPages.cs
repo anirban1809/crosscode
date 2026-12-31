@@ -30,6 +30,7 @@ public enum SettingsPage
     Sessions,
     Editor,
     Agents,
+    Languages,
     Files
 }
 
@@ -37,7 +38,8 @@ public static class SettingsPages
 {
     public static readonly SettingsPage[] All = Enum.GetValues<SettingsPage>();
 
-    public static string Label(this SettingsPage page) => page.ToString();
+    public static string Label(this SettingsPage page) =>
+        page == SettingsPage.Languages ? "Git and languages" : page.ToString();
 
     public static string Icon(this SettingsPage page) => page switch
     {
@@ -45,6 +47,7 @@ public static class SettingsPages
         SettingsPage.Sessions => "bubble.left",
         SettingsPage.Editor => "curlybraces",
         SettingsPage.Agents => "cpu",
+        SettingsPage.Languages => "wrench",
         _ => "folder"
     };
 }

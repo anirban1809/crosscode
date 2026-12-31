@@ -14,22 +14,14 @@ public struct LanguageServerKind: Equatable, Sendable {
     public struct Installation: Equatable, Sendable {
         public var command: String
         public var instructionsPage: URL
-        public var neededProgram: NeededProgram
+        /// Nil when the command only needs what every Mac has.
+        public var neededProgram: NeededProgram?
         /// Apple's command ends right away, and macOS then installs the tools in a window of its own.
         public var finishesInAnotherWindow = false
         /// A Rust project can ask for its own version of Rust, and the server has to be added to that
         /// version. Other commands stay out of the project, because npm would follow the settings it
         /// finds there, and those can make it download from somewhere else.
         public var runsInProject = false
-    }
-
-    /// A program that has to be on this Mac before the install command can work.
-    public struct NeededProgram: Equatable, Sendable {
-        public var program: String
-        public var name: String
-        public var page: URL
-
-        public var isMissing: Bool { return ToolFinder.shared.path(of: program) == nil }
     }
 
     public var languageName: String
@@ -45,7 +37,7 @@ public struct LanguageServerKind: Equatable, Sendable {
     /// Servers that Crosscode installs go here. The user can have other versions of the same
     /// programs, such as TypeScript, and those must stay the way they are.
     static let ownFolder = Storage.standard().folder.appendingPathComponent("language-servers").path
-    private static let ownFolderInCommand = "'" + ownFolder.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    private static let ownFolderInCommand = ShellText.quote(ownFolder)
 
     public static let all: [LanguageServerKind] = [
         LanguageServerKind(
@@ -76,8 +68,6 @@ public struct LanguageServerKind: Equatable, Sendable {
             installation: Installation(
                 command: "xcode-select --install",
                 instructionsPage: URL(string: "https://developer.apple.com/xcode/resources/")!,
-                neededProgram: NeededProgram(
-                    program: "xcode-select", name: "Xcode", page: URL(string: "https://developer.apple.com/xcode/")!),
                 finishesInAnotherWindow: true)),
         LanguageServerKind(
             languageName: "C",
@@ -89,8 +79,6 @@ public struct LanguageServerKind: Equatable, Sendable {
             installation: Installation(
                 command: "xcode-select --install",
                 instructionsPage: URL(string: "https://developer.apple.com/xcode/resources/")!,
-                neededProgram: NeededProgram(
-                    program: "xcode-select", name: "Xcode", page: URL(string: "https://developer.apple.com/xcode/")!),
                 finishesInAnotherWindow: true)),
         LanguageServerKind(
             languageName: "TypeScript",
@@ -181,8 +169,12 @@ public struct LanguageServerKind: Equatable, Sendable {
     static func isReallyInstalled(_ program: String, rootFolder: String) async -> Bool {
         let folder = (program as NSString).deletingLastPathComponent
         let name = (program as NSString).lastPathComponent
-        if folder == "/usr/bin" {
-            return await succeeds("/usr/bin/xcode-select", ["-p"], in: rootFolder)
+        if AppleTools.isInTheirFolder(program) && name == "java" {
+            // Java does not come with Apple's tools. This looks for one that the user installed.
+            return await succeeds("/usr/libexec/java_home", [], in: rootFolder)
+        }
+        if AppleTools.isInTheirFolder(program) {
+            return AppleTools.areInstalled
         }
         let rustup = folder + "/rustup"
         let isRustStandIn = FileManager.default.contentsEqual(atPath: realPath(program), andPath: realPath(rustup))

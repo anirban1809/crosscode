@@ -73,3 +73,6 @@ take 44 pluginInChat project hidden plugin-in-chat
 take 45 pluginFormInChat project hidden plugin-form-in-chat
 take 46 pluginInfo project hidden plugin-info
 take 47 pluginVersions project hidden plugin-versions
+take 48 settingsLanguages project hidden settings-languages
+take 49 missingLanguage project hidden missing-language
+take 50 installLanguage project hidden install-language

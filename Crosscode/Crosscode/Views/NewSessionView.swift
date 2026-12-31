@@ -15,6 +15,9 @@ struct NewSessionView: View {
                 .font(.system(size: 24, weight: .semibold))
                 .lineLimit(2)
                 .padding(.bottom, 4)
+            if let tool = model.developerTools.offeredTool {
+                MissingToolNote(tool: tool, projectName: project?.name)
+            }
             if model.library.projects.isEmpty {
                 noProjects
             } else {
@@ -47,6 +50,7 @@ struct NewSessionView: View {
             }
             Spacer(minLength: 0)
         }
+        .task(id: project?.folder) { model.readProjectLanguages() }
         .frame(maxWidth: Layout.columnWidth)
         .padding(.horizontal, Layout.columnMargin)
         .padding(.top, Layout.topBarHeight)
@@ -139,6 +143,40 @@ struct NewSessionView: View {
             MenuLabel(icon: "shippingbox", title: environment?.name ?? "No environment")
         }
         .disabled(project == nil)
+    }
+}
+
+/// Offers to install git, or a language that the project uses.
+private struct MissingToolNote: View {
+    @Environment(AppModel.self) private var model
+    var tool: DeveloperTool
+    var projectName: String?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(text)
+                .font(.system(size: 13))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 12)
+            if tool != .git {
+                Button("Don't ask again") { model.developerTools.hideOffer(of: tool) }
+            }
+            Button("Install...") { model.offerInstallation(of: tool) }
+                .accessibilityLabel("Install \(tool.name)")
+        }
+        .buttonStyle(MainButtonStyle())
+        .padding(.leading, 16)
+        .padding(.trailing, 10)
+        .padding(.vertical, 10)
+        .background(Theme.note, in: RoundedRectangle(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.noteLine) }
+    }
+
+    private var text: String {
+        if tool == .git {
+            return "Crosscode needs Git to keep track of changes, and it is not on this Mac."
+        }
+        return "\(projectName ?? "This project") uses \(tool.name), which is not on this Mac."
     }
 }
 
