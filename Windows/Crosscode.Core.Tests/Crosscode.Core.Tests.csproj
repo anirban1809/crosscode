@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Crosscode.Core.Tests</RootNamespace>
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+    <ProjectReference Include="../Crosscode.Core/Crosscode.Core.csproj" />
+    <ProjectReference Include="../Crosscode.AcpTestHelper/Crosscode.AcpTestHelper.csproj" />
+    <ProjectReference Include="../Crosscode.PluginTestHelper/Crosscode.PluginTestHelper.csproj" />
+  </ItemGroup>
+</Project>

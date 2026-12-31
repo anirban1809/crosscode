@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>Crosscode</RootNamespace>
+    <AssemblyName>Crosscode</AssemblyName>
+    <Version>0.1.0</Version>
+    <StartupObject>Crosscode.Program</StartupObject>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/app-icon.ico</ApplicationIcon>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The editor control. The app draws its own colors and marks in it. -->
+    <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
+    <ProjectReference Include="../Crosscode.Core/Crosscode.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'Release'">
+    <!-- The sample data for screenshots. -->
+    <Compile Remove="Debug/**" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets/app-icon.png" />
+  </ItemGroup>
+  <!-- A finished build for one kind of processor only needs the terminal library of that kind. -->
+  <Target Name="LeaveOutOtherLibraries" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != ''">
+    <ItemGroup>
+      <OtherLibrary Include="$(PublishDir)runtimes/**/*" Exclude="$(PublishDir)runtimes/$(RuntimeIdentifier)/**/*" />
+    </ItemGroup>
+    <Delete Files="@(OtherLibrary)" />
+  </Target>
+</Project>

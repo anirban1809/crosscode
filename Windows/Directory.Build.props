@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- Lets a Mac or Linux computer compile the Windows app. It can't run it there. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- Otherwise a build for another computer also downloads the web server parts of .NET, which the app never uses. -->
+    <DisableTransitiveFrameworkReferenceDownloads>true</DisableTransitiveFrameworkReferenceDownloads>
+  </PropertyGroup>
+</Project>

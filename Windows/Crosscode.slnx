@@ -1,0 +1,10 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+  </Configurations>
+  <Project Path="Crosscode/Crosscode.csproj" />
+  <Project Path="Crosscode.Core/Crosscode.Core.csproj" />
+  <Project Path="Crosscode.Core.Tests/Crosscode.Core.Tests.csproj" />
+  <Project Path="Crosscode.AcpTestHelper/Crosscode.AcpTestHelper.csproj" />
+  <Project Path="Crosscode.PluginTestHelper/Crosscode.PluginTestHelper.csproj" />
+</Solution>
