@@ -9,8 +9,11 @@ enum Layout {
     /// Chats, pages and the message box all use this width.
     static let columnWidth: CGFloat = 760
     static let columnMargin: CGFloat = 36
-    /// The empty space between two messages. The buttons of a message appear in it.
+    /// The empty space between two messages.
     static let messageSpacing: CGFloat = 28
+    /// The space below a message that has buttons. It is higher than the buttons, so that they
+    /// touch neither the message nor what comes after it.
+    static let messageActionsHeight: CGFloat = 44
     static let sheetWidth: CGFloat = 540
     static let sheetMargin: CGFloat = 28
     /// The space inside cards, and around the text in the changes.

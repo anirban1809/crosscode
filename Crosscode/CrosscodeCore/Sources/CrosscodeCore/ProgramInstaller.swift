@@ -89,6 +89,12 @@ public struct InstallRecipe: Sendable, Equatable {
                 command: "curl -fsSL https://dev.meta.ai/install.sh | bash",
                 instructionsPage: URL(string: "https://dev.meta.ai/docs/muse-code")!
             )
+        case .kiro:
+            return InstallRecipe(
+                target: .harness(harness),
+                command: "curl -fsSL https://cli.kiro.dev/install | bash",
+                instructionsPage: URL(string: "https://kiro.dev/docs/getting-started/installation/")!
+            )
         case .openRouter:
             // It works through Claude Code, so that is what has to be installed.
             return official(for: .claudeCode)

@@ -20,6 +20,8 @@ final class AppModel {
         case newPlugin
         /// An installed plugin, by its id.
         case plugin(String)
+        /// What an installed plugin is for and who made it, by its id.
+        case pluginInfo(String)
         /// A plugin that the user is making, with its preview.
         case pluginDraft(UUID)
         case settings(SettingsPage)
@@ -242,6 +244,8 @@ final class AppModel {
         }
         newSession.projectID = library.projects.first?.id
         newSession.environmentID = library.projects.first?.environments.first?.id
+        // The message box suggests them, and chats from before can have one in them.
+        reloadPlugins()
         refreshHarnesses()
     }
 
@@ -281,12 +285,16 @@ final class AppModel {
         skillBrowser.stopWriting()
         installWork?.cancel()
         plugins.close()
+        plugins.closeAllInChats()
         agentSignIn.close()
         terminals.stopAll()
         code.help.stopAllServers()
     }
 
     func save() {
+        if usesSampleData {
+            return
+        }
         do {
             try storage.save(library)
         } catch {
@@ -1174,11 +1182,47 @@ final class AppModel {
             // The code can be from another project than the last new session.
             chooseProject(codeProjectID)
         }
-        guard !message.isEmpty, let projectID = newSession.projectID, let agent = newSessionAgent else {
+        guard !message.isEmpty, let session = makeNewSession(title: makeFirstTitle(from: message)) else {
             return
         }
+        let selection = attachedCode
+        let quote = newSession.handoff?.quote
+        let hasSelection = selection != nil || quote != nil
+        let fileToSend = hasSelection ? nil : openFile
+        let images = newSession.images
+        clearNewSession()
+        open(session, message: message, images: images, selection: selection, quote: quote, openFile: fileToSend)
+    }
+
+    /// Starts a session with a plugin in it. The agent gets nothing until the user sends a message.
+    func startNewSession(with mention: PluginMention) {
+        if attachedCode != nil || openFile != nil, let codeProjectID = code.place?.projectID {
+            chooseProject(codeProjectID)
+        }
+        guard let session = makeNewSession(title: mention.manifest.name) else {
+            // Without a project there is no session yet. On its own page, the plugin can ask for one.
+            openPlugin(mention.manifest.id)
+            return
+        }
+        // What the user added to their message is for the first one to the agent.
+        draftImages[session.id] = newSession.images
+        attachedText[session.id] = newSession.handoff?.quote
+        rewoundCode[session.id] = attachedCode
+        clearNewSession()
+        library.sessions.insert(session, at: 0)
+        isShowingChanges = false
+        page = .session(session.id)
+        openInChat(mention, sessionID: session.id)
+    }
+
+    /// Makes a session with the choices from the page of a new session.
+    /// Nil when there is no project or agent to work with.
+    private func makeNewSession(title: String) -> ChatSession? {
+        guard let projectID = newSession.projectID, let agent = newSessionAgent else {
+            return nil
+        }
         var session = ChatSession(
-            title: makeFirstTitle(from: message), projectID: projectID,
+            title: title, projectID: projectID,
             environmentID: newSession.environmentID, agent: agent, mode: newSessionMode)
         session.permissionMode = newSessionPermissionMode
         session.workPlace = newSessionWorkPlace
@@ -1186,20 +1230,21 @@ final class AppModel {
         session.groupID = newSession.groupID
         session.parentID = newSession.handoff?.parentID
         session.startedInCodeView = view == .code
-        let selection = attachedCode
-        let quote = newSession.handoff?.quote
-        let hasSelection = selection != nil || quote != nil
-        let fileToSend = hasSelection ? nil : openFile
+        return session
+    }
+
+    /// The next new session starts with the usual choices again.
+    private func clearNewSession() {
         code.select(nil)
-        let images = newSession.images
         newSession.message = ""
         newSession.images = []
         newSession.handoff = nil
         newSession.agent = nil
         newSession.permissionMode = nil
         newSession.workPlace = nil
-        newSession.startBranches[projectID] = nil
-        open(session, message: message, images: images, selection: selection, quote: quote, openFile: fileToSend)
+        if let projectID = newSession.projectID {
+            newSession.startBranches[projectID] = nil
+        }
     }
 
     /// Shows the session on its own page, unless `otherPage` has a place for it.
@@ -1274,6 +1319,7 @@ final class AppModel {
         library.sessions.removeAll { $0.id == sessionID }
         if let removedSession {
             storage.removeImages(in: removedSession.items)
+            plugins.closeInChat(removedSession.items)
             stopUnusedTerminal(of: removedSession)
         }
         save()
@@ -1353,6 +1399,7 @@ final class AppModel {
             return
         }
         clearSuggestions(for: sessionID)
+        let plugin = chatPlugin(for: message)
         let imagePaths = savedImages.map { $0.path }
         // The agent has to see the same code as the user.
         code.save()
@@ -1381,6 +1428,9 @@ final class AppModel {
         }
         run(sessionID, "Getting ready", recordsFiles: true) {
             var messageForAgent = try await self.addSkill(to: message, sessionID: sessionID)
+            if let plugin {
+                messageForAgent = plugin.messageForAgent
+            }
             if let quote {
                 messageForAgent = quote.explanationForAgent + "\n\n" + messageForAgent
             }
@@ -1389,13 +1439,15 @@ final class AppModel {
             let workspace = try await self.prepareWorkspace(sessionID)
             try await self.recordFilesBeforeChange(sessionID, workspace: workspace)
             await self.recordFiles(beforeAnswerTo: messageItem.id, in: sessionID, workspace: workspace)
-            if self.session(sessionID)?.mode == .steps {
+            // A plugin says before it is installed whether it changes files. One that doesn't has no use for steps.
+            let canEditFiles = plugin?.canEditFiles ?? true
+            if self.session(sessionID)?.mode == .steps && canEditFiles {
                 try await self.answerInSteps(
                     messageForAgent, imagePaths: imagePaths, sessionID: sessionID, workspace: workspace)
             } else {
                 try await self.answer(
                     messageForAgent, imagePaths: imagePaths, earlierItems: earlierItems,
-                    sessionID: sessionID, workspace: workspace)
+                    canEditFiles: canEditFiles, sessionID: sessionID, workspace: workspace)
                 if let openFile {
                     // Only now is it certain that the agent got it.
                     self.sentFiles[sessionID] = openFile
@@ -1565,8 +1617,10 @@ final class AppModel {
         return workspace
     }
 
+    /// `canEditFiles` is false when this one answer must not change files, whatever the session allows.
     private func answer(
-        _ message: String, imagePaths: [String], earlierItems: [ChatItem], sessionID: UUID, workspace: Workspace
+        _ message: String, imagePaths: [String], earlierItems: [ChatItem], canEditFiles: Bool, sessionID: UUID,
+        workspace: Workspace
     ) async throws {
         guard let session = session(sessionID) else {
             return
@@ -1575,7 +1629,7 @@ final class AppModel {
         let filesBefore = try await worktree.uncommittedDiff()
         let turn = ChatTurn(
             message: addInstructions(to: addTranscript(earlierItems, to: message, for: session), for: session),
-            canEditFiles: session.mode != .ask,
+            canEditFiles: canEditFiles && session.mode != .ask,
             folder: workspace.folder,
             modelID: session.agent.modelID,
             effort: session.agent.effort,
@@ -2025,6 +2079,7 @@ final class AppModel {
         let images = storage.readImages(message.images) + (draftImages[sessionID] ?? [])
         draftImages[sessionID] = Array(images.prefix(DraftImage.maxImagesPerMessage))
         storage.removeImages(in: message.removedItems)
+        plugins.closeInChat(message.removedItems)
         attachedText[sessionID] = message.quote
         rewoundCode[sessionID] = message.code
         clearSelectedText(in: sessionID)
@@ -2137,7 +2192,7 @@ final class AppModel {
         }
     }
 
-    private func update(_ sessionID: UUID, _ change: (inout ChatSession) -> Void) {
+    func update(_ sessionID: UUID, _ change: (inout ChatSession) -> Void) {
         guard let index = library.sessions.firstIndex(where: { $0.id == sessionID }) else {
             return
         }

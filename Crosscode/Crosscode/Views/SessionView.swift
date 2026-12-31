@@ -133,6 +133,7 @@ struct Conversation: View {
                 let openFile = quote == nil && code == nil ? model.openFile : nil
                 model.send(message, images: images, to: session.id, about: code, quote: quote, openFile: openFile)
             },
+            onOpenPlugin: { model.openInChat($0, sessionID: session.id) },
             onStop: { model.stop(session.id) },
             onDetachCode: { model.detachRewoundCode(in: session.id) },
             onDetachText: { model.detachText(in: session.id) }

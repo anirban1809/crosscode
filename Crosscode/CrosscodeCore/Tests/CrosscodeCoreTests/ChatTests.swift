@@ -48,6 +48,54 @@ import Testing
         ])
     }
 
+    @Test func saysWhatClaudeCodeEdited() {
+        let items = readAll([
+            #"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Edit","input":{"file_path":"/x/main.js","old_string":"start()","new_string":"function stop() {\n}\nstart()"}}]}}"#,
+            #"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t2","name":"Write","input":{"file_path":"/x/main.js","content":"a\nb\n"}}]}}"#,
+            #"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t3","name":"NotebookEdit","input":{"notebook_path":"/x/a.ipynb","new_source":"a","edit_mode":"insert"}}]}}"#,
+            #"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t4","name":"Bash","input":{"command":"cat a.js"}}]}}"#
+        ], with: { ClaudeCodeAgent.readChat($0, into: $1, onEvent: $2) })
+        #expect(titles(in: items) == ["Added stop to main.js", "Wrote main.js, 2 lines", "Added a cell to a.ipynb", "Read a.js"])
+    }
+
+    /// Codex only names the file, so the text before and after comes from the file itself.
+    @Test func saysWhatCodexEdited() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).js")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try "const limit = 20\n".write(to: file, atomically: true, encoding: .utf8)
+        let item = #""item":{"id":"i1","type":"file_change","changes":[{"path":"\#(file.path)","kind":"update"}],"status":"completed"}"#
+
+        let builder = ReplyBuilder()
+        var events: [ChatEvent] = []
+        CodexAgent.readChat(#"{"type":"item.started",\#(item)}"#, into: builder) { events.append($0) }
+        try "const limit = 50\n".write(to: file, atomically: true, encoding: .utf8)
+        CodexAgent.readChat(#"{"type":"item.completed",\#(item)}"#, into: builder) { events.append($0) }
+
+        let name = file.lastPathComponent
+        #expect(events == [
+            .toolStarted(ToolUse(id: "i1", kind: .edit, title: "Edited \(name)")),
+            .toolFinished(id: "i1", output: "", failed: false, newTitle: "Changed \(name): const limit = 50")
+        ])
+    }
+
+    @Test func saysWhichFilesCodexCreated() {
+        let items = readAll([
+            #"{"type":"item.started","item":{"id":"i1","type":"file_change","changes":[{"path":"/x/a.go","kind":"add"},{"path":"/x/b.go","kind":"add"}]}}"#,
+            #"{"type":"item.started","item":{"id":"i2","type":"file_change","changes":[{"path":"/x/a.go","kind":"delete"},{"path":"/x/b.go","kind":"add"}]}}"#
+        ], with: { CodexAgent.readChat($0, into: $1, onEvent: $2) })
+        #expect(titles(in: items) == ["Created a.go and b.go", "Edited a.go and b.go"])
+    }
+
+    private func titles(in items: [ChatItem]) -> [String] {
+        var titles: [String] = []
+        for item in items {
+            if case .tools(let tools) = item.content {
+                titles += tools.map { $0.title }
+            }
+        }
+        return titles
+    }
+
     @Test func askOnlyCannotEdit() {
         let turn = ChatTurn(message: "x", canEditFiles: false, folder: "/tmp", modelID: "m", sessionID: "s")
         let claude = ClaudeCodeAgent.chatArguments(for: turn)

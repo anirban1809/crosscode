@@ -23,6 +23,7 @@ struct ProviderLogo: View {
         case .openCode: return "OpenCodeLogo"
         case .grokBuild: return "XAILogo"
         case .museCode: return "MetaLogo"
+        case .kiro: return "KiroLogo"
         case .openRouter: return "OpenRouterLogo"
         }
     }

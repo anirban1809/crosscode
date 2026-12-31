@@ -64,10 +64,12 @@ struct Screenshot {
                 overlays.requestedPopup = PermissionMenu.name
             } else if scene == .rewind {
                 overlays.question = SampleData.rewindQuestion(model)
-            } else if scene == .pluginInstall {
-                model.plugins.packageToInstall = model.plugins.preview.package
+            } else if scene == .pluginInstall, let package = model.plugins.preview.package {
+                model.plugins.installation = PluginBrowser.Installation(package: package)
             } else if scene == .commands, let session = model.selectedSession {
                 model.drafts[session.id] = "/"
+            } else if scene == .pluginMentions, let session = model.selectedSession {
+                model.drafts[session.id] = "@"
             }
             try? await Task.sleep(for: .seconds(2))
             // Otherwise the text in the message box is shown as selected.

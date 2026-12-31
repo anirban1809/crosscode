@@ -37,7 +37,7 @@ private let liveHarnessesThatAsk = liveHarnesses.filter { $0 != .codex }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("crosscode-skill-\(UUID().uuidString)")
         let settingsFolders: [HarnessKind: String] = [
             .claudeCode: ".claude", .openRouter: ".claude", .codex: ".codex", .antigravity: ".agent",
-            .openCode: ".opencode", .grokBuild: ".grok", .museCode: ".agents"
+            .openCode: ".opencode", .grokBuild: ".grok", .museCode: ".agents", .kiro: ".kiro"
         ]
         let skillFolder = folder.appendingPathComponent(try #require(settingsFolders[owner]) + "/skills/secret-word")
         try FileManager.default.createDirectory(at: skillFolder, withIntermediateDirectories: true)
@@ -159,6 +159,38 @@ private let liveHarnessesThatAsk = liveHarnesses.filter { $0 != .codex }
             canEditFiles: false, folder: projectPath, modelID: modelID, effort: EffortLevel("low"), sessionID: first.sessionID,
             permissions: permissions), into: &items)
         #expect(items.transcript(maxCharacters: 1_000).contains("StatusError"))
+    }
+
+    /// Plays an agent without a checklist tool. Claude Code has none unless Crosscode turns it on.
+    @Test(.enabled(if: liveHarnesses.contains(.claudeCode)))
+    func ticksOffALongTaskInMessages() async throws {
+        let folder = try makeWorkFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var turn = ChatTurn(
+            message: "Create the files a.txt, b.txt, c.txt and d.txt, one at a time, each with its own name as text. "
+                + "Then read all of them again to check them.",
+            canEditFiles: true, folder: folder.path, modelID: "haiku", sessionID: nil,
+            permissions: TurnPermissions(mode: .acceptEdits, askUser: { _ in .allow }), shouldKeepChecklist: true)
+        turn.message = turn.messageWithChecklistRequest
+        turn.shouldKeepChecklist = false
+
+        let (events, sender) = AsyncStream.makeStream(of: ChatEvent.self)
+        _ = try await ClaudeCodeAgent().chat(turn) { sender.yield($0) }
+        sender.finish()
+        var items = [ChatItem(.user(turn.message))]
+        var isMessageOpen = false
+        var doneCounts: Set<Int> = []
+        for await event in events {
+            items.apply(event, isMessageOpen: &isMessageOpen)
+            if let checklist = items.latestChecklist {
+                doneCounts.insert(checklist.doneCount)
+            }
+        }
+        let checklist = try #require(items.latestChecklist)
+        print("LIVE in messages", doneCounts.sorted(), checklist.items.map { "\($0.status) \($0.title)" })
+        #expect(checklist.doneCount == checklist.items.count)
+        // More than two means that it did not tick everything off at the end.
+        #expect(doneCounts.count > 2)
     }
 
     /// A task with several parts gets a checklist, without the user asking for one.

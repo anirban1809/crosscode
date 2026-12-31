@@ -45,12 +45,15 @@ struct PluginsView: View {
         let manifest = plugin.package?.manifest
         return PluginPageRow(
             manifest: manifest, name: plugin.name, details: plugin.problem ?? manifest?.description ?? "",
-            hasProblem: plugin.problem != nil, note: manifest?.typedText ?? ""
+            hasProblem: plugin.problem != nil, note: manifest?.mentionText ?? "",
+            onOpen: { model.openPluginInfo(plugin.id) }
         ) {
             MenuButton(name: "More for \(plugin.name)", alignsRight: true) {
                 [
                     MenuItem(title: "Edit", isEnabled: plugin.package != nil) { model.editPlugin(plugin.id) },
-                    MenuItem(title: "Remove...", isDestructive: true) { askToRemove(plugin) }
+                    MenuItem(title: "Remove...", isDestructive: true) {
+                        overlays.question = .removing(plugin, model: model)
+                    }
                 ]
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: 14))
@@ -67,7 +70,8 @@ struct PluginsView: View {
         let title = model.session(draft.sessionID)?.title ?? "New plugin"
         return PluginPageRow(
             manifest: manifest, name: manifest?.name ?? title, details: manifest?.description ?? "Not finished yet",
-            note: model.isWorking(draft.sessionID) ? "Working" : ""
+            note: model.isWorking(draft.sessionID) ? "Working" : "",
+            onOpen: { model.openPluginDraft(draft.id) }
         ) {
             MenuButton(name: "More for \(title)", alignsRight: true) {
                 [MenuItem(title: "Delete...", isDestructive: true) { askToDelete(draft, name: manifest?.name ?? title) }]
@@ -76,16 +80,6 @@ struct PluginsView: View {
             }
             Button("Continue") { model.openPluginDraft(draft.id) }
                 .buttonStyle(MainButtonStyle())
-        }
-    }
-
-    private func askToRemove(_ plugin: InstalledPlugin) {
-        overlays.question = Overlays.Question(
-            title: "Remove \(plugin.name)?",
-            message: "This also deletes what the plugin saved. If you made it here, its draft stays.",
-            confirmTitle: "Remove", isDestructive: true
-        ) { _ in
-            model.removePlugin(plugin.id)
         }
     }
 
@@ -100,37 +94,63 @@ struct PluginsView: View {
     }
 }
 
+extension Overlays.Question {
+    /// Asks whether to remove an installed plugin.
+    @MainActor
+    static func removing(_ plugin: InstalledPlugin, model: AppModel) -> Overlays.Question {
+        return Overlays.Question(
+            title: "Remove \(plugin.name)?",
+            message: "This also deletes what the plugin saved and all of its versions. "
+                + "If you made it here, its draft stays.",
+            confirmTitle: "Remove", isDestructive: true
+        ) { _ in
+            model.removePlugin(plugin.id)
+        }
+    }
+}
+
 private struct PluginPageRow<Buttons: View>: View {
     var manifest: PluginManifest?
     var name: String
     var details: String
     var hasProblem = false
     var note: String
+    /// Runs when the user clicks on the row.
+    var onOpen: () -> Void
     @ViewBuilder var buttons: Buttons
 
     var body: some View {
         VStack(spacing: 0) {
             HorizontalLine()
             HStack(spacing: 14) {
-                PluginIcon(manifest: manifest)
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 9) {
-                        Text(name).fontWeight(.medium)
-                        if manifest?.kind == .chat {
-                            PluginTag(text: "Chat")
-                        }
-                    }
-                    Text(details)
-                        .foregroundStyle(hasProblem ? Theme.bad : Theme.soft)
-                        .tip(details)
-                }
-                Spacer(minLength: 12)
-                Text(note).font(Theme.code(12)).foregroundStyle(Theme.faint)
+                Button(action: onOpen) { information }.buttonStyle(.plain)
                 buttons
             }
             .lineLimit(1)
             .frame(height: 74)
         }
+    }
+
+    private var information: some View {
+        HStack(spacing: 14) {
+            PluginIcon(manifest: manifest)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 9) {
+                    Text(name).fontWeight(.medium)
+                    if manifest?.kind == .chat {
+                        PluginTag(text: "Chat")
+                    }
+                }
+                Text(details)
+                    .foregroundStyle(hasProblem ? Theme.bad : Theme.soft)
+                    .tip(details)
+            }
+            Spacer(minLength: 12)
+            Text(note).font(Theme.code(12)).foregroundStyle(Theme.faint)
+        }
+        .frame(maxHeight: .infinity)
+        // The empty space between the texts belongs to the button too.
+        .contentShape(Rectangle())
     }
 }
 

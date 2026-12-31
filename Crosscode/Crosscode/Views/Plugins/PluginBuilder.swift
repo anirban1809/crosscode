@@ -24,7 +24,11 @@ struct PluginBuilder: View {
                     ) { $0.label }
                         .fixedSize()
                     Spacer(minLength: 0)
-                    Button("Install") { model.plugins.packageToInstall = model.plugins.preview.package }
+                    Button("Install") {
+                        if let package = model.plugins.preview.package {
+                            model.plugins.installation = PluginBrowser.Installation(package: package)
+                        }
+                    }
                         .buttonStyle(MainButtonStyle(isPrimary: true))
                         .fixedSize()
                         .disabled(!canInstall)
@@ -157,7 +161,7 @@ private struct PluginFiles: View {
     @Environment(AppModel.self) private var model
     var draft: PluginDraft
     @State private var texts: [String: String] = [:]
-    private let names = ["plugin.json", "main.js", "instructions.md"]
+    private let names = PluginPackage.allFiles
 
     var body: some View {
         ScrollView {
@@ -194,7 +198,7 @@ private struct PluginFiles: View {
     private func readFiles() {
         texts = [:]
         for name in names {
-            // Most plugins have only two of these files.
+            // No plugin has all of these files.
             texts[name] = try? String(contentsOf: draft.folder.appendingPathComponent(name), encoding: .utf8)
         }
     }

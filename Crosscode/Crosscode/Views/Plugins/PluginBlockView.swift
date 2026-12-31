@@ -33,7 +33,7 @@ struct PluginBlockView: View {
         case .code(let text):
             CodeBlock(text: text)
         case .diff(let text):
-            PluginDiff(text: text)
+            PluginDiff(files: DiffParser.parse(text))
         case .note(let text):
             Text(text)
                 .textSelection(.enabled)
@@ -189,11 +189,10 @@ private struct PluginText: View {
     }
 }
 
-private struct PluginDiff: View {
-    var text: String
+struct PluginDiff: View {
+    var files: [FileDiff]
 
     var body: some View {
-        let files = DiffParser.parse(text)
         if files.isEmpty {
             Text("No changes.").foregroundStyle(Theme.soft)
         } else {

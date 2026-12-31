@@ -2,7 +2,7 @@ import CrosscodeCore
 import Foundation
 import Observation
 
-/// Holds the installed plugins, and the one that is open.
+/// Holds the installed plugins, and the ones that are open.
 @MainActor
 @Observable
 final class PluginBrowser {
@@ -18,6 +18,28 @@ final class PluginBrowser {
             case .permissions: return "Permissions"
             }
         }
+    }
+
+    /// The parts of the page about a plugin.
+    enum InfoPart: CaseIterable {
+        case readme
+        case versions
+        case permissions
+
+        var label: String {
+            switch self {
+            case .readme: return "About"
+            case .versions: return "Versions"
+            case .permissions: return "Permissions"
+            }
+        }
+    }
+
+    /// The plugin that the user is asked about right now, exactly as it will be installed.
+    struct Installation {
+        var package: PluginPackage
+        /// The version that the user wants to go back to. Nil for a new plugin or an update.
+        var earlierVersion: PluginVersion?
     }
 
     /// Whether the plugin that the user is making can be shown.
@@ -36,15 +58,26 @@ final class PluginBrowser {
     }
 
     var installed: [InstalledPlugin] = []
-    /// The open UI plugin. Only one is open at a time.
+    /// The UI plugin that is open on a page or in a panel. Only one is open at a time.
     private(set) var run: PluginRun?
     /// Whether the open plugin stands next to a chat.
     private(set) var isPanelOpen = false
 
+    /// The UI plugins that are open in chats, by the id of their entry in the chat.
+    /// These stay open when the user looks at another page.
+    private(set) var runsInChats: [UUID: PluginRun] = [:]
+
     var preview = Preview.empty
     var builderPart = BuilderPart.preview
-    /// The plugin that the user is asked about right now, exactly as it will be installed.
-    var packageToInstall: PluginPackage?
+    /// Nil when there is no question on screen.
+    var installation: Installation?
+
+    var infoPart = InfoPart.readme
+    /// The versions of the plugin that the user looks at. Nil until they have been read.
+    var versions: [PluginVersion]?
+    /// Why the versions can't be shown. Nil when they can.
+    var versionsProblem: String?
+
     /// What the user allowed in the preview of each draft. It is forgotten when the app closes.
     private var acceptedAccess: [UUID: Set<PluginAccess>] = [:]
 
@@ -63,11 +96,49 @@ final class PluginBrowser {
         builderPart = .preview
     }
 
+    /// Forgets the versions, because they belong to another plugin or have changed.
+    func forgetVersions() {
+        versions = nil
+        versionsProblem = nil
+    }
+
     func closePanel() {
         if isPanelOpen {
             close()
         }
     }
+
+    // MARK: In chats
+
+    func openInChat(_ newRun: PluginRun, with services: PluginServices, itemID: UUID) {
+        runsInChats[itemID]?.stop()
+        runsInChats[itemID] = newRun
+        newRun.start(with: services)
+    }
+
+    /// Stops the plugins that are in these entries. Other entries are ignored.
+    func closeInChat(_ items: [ChatItem]) {
+        for item in items {
+            runsInChats.removeValue(forKey: item.id)?.stop()
+        }
+    }
+
+    /// Stops this plugin in every chat.
+    func closeInChats(pluginID: String) {
+        for (itemID, run) in runsInChats where run.package.manifest.id == pluginID {
+            run.stop()
+            runsInChats[itemID] = nil
+        }
+    }
+
+    func closeAllInChats() {
+        for run in runsInChats.values {
+            run.stop()
+        }
+        runsInChats = [:]
+    }
+
+    // MARK: Preview
 
     /// Stops the preview, and remembers what the user allowed in it.
     func closePreview(of draftID: UUID) {

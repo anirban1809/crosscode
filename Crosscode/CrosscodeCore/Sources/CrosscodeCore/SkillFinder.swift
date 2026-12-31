@@ -59,7 +59,7 @@ public enum SkillFinder {
         case .antigravity:
             // Asking the program would add an empty conversation to the user's history.
             skills = readAntigravitySkills(projectFolder: folder, homeFolder: NSHomeDirectory())
-        case .openCode, .grokBuild, .museCode:
+        case .openCode, .grokBuild, .museCode, .kiro:
             skills = readSkillFolders(of: kind, projectFolder: folder, homeFolder: NSHomeDirectory())
         }
         skills.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }

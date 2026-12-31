@@ -241,12 +241,12 @@ enum PluginScriptLibrary {
       }
 
       return {
-        open() {
+        open(request) {
           if (definition === null) {
             throw new Error("main.js has to call plugin({ state, view, actions }).");
           }
           if (Object.hasOwn(definition.actions, "open")) {
-            act("open", null);
+            act("open", request);
           }
         },
         act(name, argument) {

@@ -77,8 +77,13 @@ struct ACPToolCall {
     var fileChanges: [FileChange] {
         var changes: [FileChange] = []
         for part in contentParts where part["type"] as? String == "diff" {
+            let path = part["path"] as? String ?? ""
+            if path.isEmpty {
+                // Kiro sends an empty change first, and the real one later.
+                continue
+            }
             let change = FileChange(
-                path: part["path"] as? String ?? "",
+                path: path,
                 oldText: part["oldText"] as? String ?? "",
                 newText: part["newText"] as? String ?? "")
             changes.append(change)

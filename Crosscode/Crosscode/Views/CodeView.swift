@@ -64,6 +64,7 @@ private struct NewThread: View {
                 minLines: 2,
                 onChooseAgent: { model.newSession.agent = $0 },
                 onSend: { model.startNewSession() },
+                onOpenPlugin: { model.startNewSession(with: $0) },
                 onDetachCode: { code.select(nil) },
                 onDetachText: { model.discardHandoff() }
             )

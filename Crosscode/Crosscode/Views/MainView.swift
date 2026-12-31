@@ -39,7 +39,7 @@ struct MainView: View {
 
     private var isShowingDialog: Bool {
         let hasSheet = model.sheet != nil || model.installation != nil || model.agentSignIn.phase != nil
-        let hasQuestion = overlays.question != nil || model.plugins.packageToInstall != nil
+        let hasQuestion = overlays.question != nil || model.plugins.installation != nil
         return hasSheet || hasQuestion || model.errorMessage != nil
     }
 
@@ -50,8 +50,8 @@ struct MainView: View {
             ErrorView(message: errorMessage) { model.errorMessage = nil }
         } else if let question = overlays.question {
             QuestionView(question: question)
-        } else if let package = model.plugins.packageToInstall {
-            InstallPluginView(package: package)
+        } else if let installation = model.plugins.installation {
+            InstallPluginView(installation: installation)
         } else if let installation = model.installation {
             InstallView(installation: installation)
         } else if let phase = model.agentSignIn.phase {
@@ -80,6 +80,8 @@ struct MainView: View {
             NewPluginView()
         case .plugin(let id):
             PluginPage(pluginID: id)
+        case .pluginInfo(let id):
+            PluginInfoView(pluginID: id).id(id)
         case .pluginDraft(let id):
             if let draft = model.pluginDraft(id), let session = model.session(draft.sessionID) {
                 PluginBuilder(draft: draft, session: session).id(draft.id)

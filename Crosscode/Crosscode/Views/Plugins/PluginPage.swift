@@ -112,12 +112,16 @@ struct PluginHeading: View {
     }
 }
 
-/// The questions of a chat plugin. The answers become the first message of a new session.
+/// The questions of a chat plugin. The answers become the first message of a new session,
+/// or the next message of a chat.
 struct PluginForm: View {
     @Environment(AppModel.self) private var model
     var package: PluginPackage
     var projectID: UUID?
     var buttonTitle: String
+    /// Sends the answers to a chat. Nil means that they start a new session.
+    var onSend: (([String]) -> Void)?
+    var canSend = true
     /// Each answer belongs to the question at the same place.
     @State private var answers: [String]
     private let linesOfLongText = 10
@@ -126,7 +130,20 @@ struct PluginForm: View {
         self.package = package
         self.projectID = projectID
         self.buttonTitle = buttonTitle
-        _answers = State(initialValue: package.manifest.questions.map { $0.options?.first ?? "" })
+        _answers = State(initialValue: PluginForm.firstAnswers(for: package))
+    }
+
+    init(package: PluginPackage, session: ChatSession, canSend: Bool, onSend: @escaping ([String]) -> Void) {
+        self.package = package
+        self.projectID = session.projectID
+        self.buttonTitle = "Send"
+        self.canSend = canSend
+        self.onSend = onSend
+        _answers = State(initialValue: PluginForm.firstAnswers(for: package))
+    }
+
+    private static func firstAnswers(for package: PluginPackage) -> [String] {
+        return package.manifest.questions.map { $0.options?.first ?? "" }
     }
 
     var body: some View {
@@ -139,7 +156,7 @@ struct PluginForm: View {
                 }
             }
             HStack(spacing: 12) {
-                Button(buttonTitle) { model.startChat(with: package, answers: answers, projectID: projectID) }
+                Button(buttonTitle, action: send)
                     .buttonStyle(MainButtonStyle(isPrimary: true))
                     .disabled(!canStart)
                 if model.project(projectID) == nil {
@@ -150,8 +167,19 @@ struct PluginForm: View {
         .font(.system(size: 13.5))
     }
 
+    private func send() {
+        if let onSend {
+            onSend(answers)
+        } else {
+            model.startChat(with: package, answers: answers, projectID: projectID)
+        }
+    }
+
     private var canStart: Bool {
         let hasMessage = package.manifest.firstMessage(answers: answers) != nil
+        if onSend != nil {
+            return hasMessage && canSend
+        }
         return hasMessage && model.project(projectID) != nil && model.isAgentReady
     }
 

@@ -1,5 +1,11 @@
 import Foundation
 
+/// A setting that only one agent has.
+struct ACPSetting: Equatable {
+    var id: String
+    var value: String
+}
+
 /// What is special about one agent that speaks ACP. This stands for Agent Client Protocol,
 /// a common way for apps to talk to coding agents.
 ///
@@ -44,12 +50,55 @@ protocol ACPRules: Sendable {
 
     /// True when the agent can change its mode, but does not say so.
     var hidesItsModes: Bool { get }
+
+    /// A way to sign in that the agent only offers when nobody is signed in.
+    /// Nil when the agent says that in another way.
+    var signInMethodWhenSignedOut: String? { get }
+
+    /// True when the agent starts with the work right after it hands over its plan.
+    /// Crosscode then stops it, and asks the user first.
+    var startsWithoutAskingAboutPlan: Bool { get }
+
+    /// How long to wait for the models of an agent that can open a conversation before it knows them.
+    var secondsToWaitForModels: Double { get }
+
+    /// False when the agent still has to load its models. It then sends its settings again later.
+    func hasLoadedModels(_ settings: [[String: Any]]) -> Bool
+
+    /// More settings to change before the message, besides the model, the effort and the mode.
+    func settings(for mode: PermissionMode, canEditFiles: Bool) -> [ACPSetting]
+
+    /// True for a question about files that the agent has already changed, instead of about a tool.
+    func isAboutChangedFiles(_ question: [String: Any]) -> Bool
+
+    /// The change that the agent asks about. Nil when it is not exactly one, or not known.
+    func readFileChange(_ toolCall: ACPToolCall) -> ACPToolCall.FileChange?
 }
 
 /// Most agents have nothing special in these places.
 extension ACPRules {
     var savedSignInMethods: [String] { return [] }
     var hidesItsModes: Bool { return false }
+    var signInMethodWhenSignedOut: String? { return nil }
+    var startsWithoutAskingAboutPlan: Bool { return false }
+    var secondsToWaitForModels: Double { return 0 }
+
+    func hasLoadedModels(_ settings: [[String: Any]]) -> Bool {
+        return true
+    }
+
+    func settings(for mode: PermissionMode, canEditFiles: Bool) -> [ACPSetting] {
+        return []
+    }
+
+    func isAboutChangedFiles(_ question: [String: Any]) -> Bool {
+        return false
+    }
+
+    func readFileChange(_ toolCall: ACPToolCall) -> ACPToolCall.FileChange? {
+        let changes = toolCall.fileChanges
+        return changes.count == 1 ? changes[0] : nil
+    }
 
     func readPlan(_ toolCall: ACPToolCall) -> String? {
         return nil

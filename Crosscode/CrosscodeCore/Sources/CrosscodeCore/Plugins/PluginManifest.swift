@@ -35,9 +35,35 @@ public struct PluginManifest: Codable, Equatable, Sendable {
         }
     }
 
+    /// Who made the plugin.
+    public struct Author: Codable, Equatable, Sendable {
+        public var name: String
+        public var email: String?
+        public var website: String?
+
+        public init(name: String, email: String? = nil, website: String? = nil) {
+            self.name = name
+            self.email = email
+            self.website = website
+        }
+
+        public init(from decoder: Decoder) throws {
+            // Many other kinds of packages have only a name here, so agents write that too.
+            if let onlyName = try? decoder.singleValueContainer().decode(String.self) {
+                name = onlyName
+                return
+            }
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            name = try values.decode(String.self, forKey: .name)
+            email = try values.decodeIfPresent(String.self, forKey: .email)
+            website = try values.decodeIfPresent(String.self, forKey: .website)
+        }
+    }
+
     /// The newest version of plugin.json that this app understands.
     public static let latestVersion = 1
 
+    /// The version of the format of plugin.json. The version of the plugin itself is `pluginVersion`.
     public var version: Int
     public var id: String
     public var name: String
@@ -52,10 +78,22 @@ public struct PluginManifest: Codable, Equatable, Sendable {
     /// Only for chat plugins. True when the agent may change files.
     public var canEditFiles: Bool?
 
+    // These are only for the page about the plugin. Nil when plugin.json does not have them.
+
+    /// Example: "1.2.0"
+    public var pluginVersion: String?
+    public var author: Author?
+    /// A web page about the plugin.
+    public var homepage: String?
+    /// Example: "MIT"
+    public var license: String?
+
     public var place: Place { return opensIn ?? .page }
     public var allowed: PluginPermissions { return permissions ?? PluginPermissions() }
-    /// What the user types in the message box to open it.
+    /// What the user types in the message box to open it in its own place.
     public var typedText: String { return "/" + id }
+    /// What the user types in the message box to use it in the chat. See PluginMention.
+    public var mentionText: String { return "@" + id }
 
     // MARK: Starting a conversation
 
@@ -130,6 +168,22 @@ public struct PluginManifest: Codable, Equatable, Sendable {
         return hasOnlyAllowed && !id.isEmpty && !id.hasPrefix("-") && id.count <= maxIDCharacters
     }
 
+    private static func isUsable(version: String) -> Bool {
+        let maxCharacters = 30
+        let allowed = Set("abcdefghijklmnopqrstuvwxyz0123456789.-+")
+        let hasOnlyAllowed = version.lowercased().allSatisfy { allowed.contains($0) }
+        return hasOnlyAllowed && version.first?.isNumber == true && version.count <= maxCharacters
+    }
+
+    /// The address of a web page. Nil for anything else, because other addresses can open files or apps.
+    public static func webPage(_ text: String) -> URL? {
+        guard let url = URL(string: text), url.scheme == "https" || url.scheme == "http",
+              url.host()?.isEmpty == false else {
+            return nil
+        }
+        return url
+    }
+
     private func findProblem() -> String? {
         if version != PluginManifest.latestVersion {
             return "\"version\" has to be \(PluginManifest.latestVersion)."
@@ -145,6 +199,15 @@ public struct PluginManifest: Codable, Equatable, Sendable {
         }
         if let problem = allowed.findProblem() {
             return problem
+        }
+        if let pluginVersion, !PluginManifest.isUsable(version: pluginVersion) {
+            return "\"pluginVersion\" has to look like \"1.2.0\"."
+        }
+        if let homepage, PluginManifest.webPage(homepage) == nil {
+            return "\"homepage\" has to start with https://."
+        }
+        if let website = author?.website, PluginManifest.webPage(website) == nil {
+            return "\"author.website\" has to start with https://."
         }
         for question in form ?? [] {
             let options = question.options ?? []

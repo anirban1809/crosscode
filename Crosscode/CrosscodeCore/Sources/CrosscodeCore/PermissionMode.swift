@@ -62,6 +62,9 @@ public enum PermissionMode: String, Codable, CaseIterable, Sendable {
         if harness == .openCode && self == .auto {
             return "Not for OpenCode, which has no safety check."
         }
+        if harness == .kiro && self == .auto {
+            return "Not for Kiro, which can't use its safety check from here."
+        }
         // In "Ask only", Crosscode turns editing off.
         if harness == .museCode && self == .manual && sessionMode != .ask {
             return "Not for Muse Code, which can't ask before it edits."

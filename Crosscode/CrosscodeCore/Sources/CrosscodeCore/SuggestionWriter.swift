@@ -38,7 +38,7 @@ public struct SuggestionWriter: Sendable {
     /// The messages, and whether the project's check failed after the last one.
     private static func describe(_ items: [ChatItem]) -> String {
         var conversation = items.transcript(maxCharacters: maxCharactersToRead)
-        if case .check(let check) = items.last?.content, !check.passed {
+        if case .check(let check) = items.latestMessage?.content, !check.passed {
             conversation += "\n\nAfter this, the command \"\(check.command)\" failed."
         }
         return conversation

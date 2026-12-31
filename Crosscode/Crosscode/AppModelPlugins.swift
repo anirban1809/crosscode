@@ -25,14 +25,100 @@ extension AppModel {
         guard message.hasPrefix("/") else {
             return []
         }
-        let manifests = plugins.installed.compactMap { $0.package?.manifest }
-        return manifests.filter { $0.typedText.hasPrefix(message.lowercased()) }
+        return usableManifests.filter { $0.typedText.hasPrefix(message.lowercased()) }
     }
 
     /// The plugin that this message opens, or nil for a message to the agent.
     func plugin(typedAs message: String) -> PluginManifest? {
         let text = message.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return pluginSuggestions(for: text).first { $0.typedText == text }
+    }
+
+    private var usableManifests: [PluginManifest] {
+        return plugins.installed.compactMap { $0.package?.manifest }
+    }
+
+    /// The installed plugins that the user may be typing the name of, such as "@rel".
+    func mentionSuggestions(for message: String) -> [PluginManifest] {
+        return PluginMention.suggestions(for: message, from: usableManifests)
+    }
+
+    /// The plugin that this message uses in the chat, or nil for an ordinary message.
+    func pluginMention(in message: String) -> PluginMention? {
+        return PluginMention.find(in: message, from: usableManifests)
+    }
+
+    // MARK: About a plugin
+
+    /// Shows what a plugin is for, who made it and which versions there are.
+    func openPluginInfo(_ id: String) {
+        reloadPlugins()
+        plugins.infoPart = .readme
+        page = .pluginInfo(id)
+        reloadPluginVersions()
+    }
+
+    /// Reads the versions of the plugin that the user looks at. Does nothing on other pages.
+    private func reloadPluginVersions() {
+        guard case .pluginInfo(let id) = page, !usesSampleData else {
+            return
+        }
+        plugins.forgetVersions()
+        Task {
+            var versions: [PluginVersion]?
+            var problem: String?
+            do {
+                // Otherwise a plugin from before there were versions would have none.
+                try await storage.keepInstalledVersion(of: id)
+                versions = try await PluginHistory(pluginID: id, storage: storage).versions()
+            } catch {
+                problem = "Crosscode could not read the versions: \(error.localizedDescription)"
+            }
+            // The user may have opened another page in the meantime.
+            if page == .pluginInfo(id) {
+                plugins.versions = versions
+                plugins.versionsProblem = problem
+            }
+        }
+    }
+
+    /// What this version changed. Nil when that can't be read. The user then sees why.
+    func changes(in version: PluginVersion, of pluginID: String) async -> [FileDiff]? {
+        do {
+            return try await PluginHistory(pluginID: pluginID, storage: storage).changes(in: version)
+        } catch {
+            if Task.isCancelled {
+                // The user closed the changes before they were read.
+                return nil
+            }
+            errorMessage = "Crosscode could not read what changed: \(error.localizedDescription)"
+            return nil
+        }
+    }
+
+    /// Asks before it goes back, because an earlier version can have other permissions.
+    func askToGoBack(to version: PluginVersion, of pluginID: String) {
+        Task {
+            do {
+                let package = try await PluginHistory(pluginID: pluginID, storage: storage).package(of: version)
+                plugins.installation = PluginBrowser.Installation(package: package, earlierVersion: version)
+            } catch {
+                errorMessage = "Crosscode could not read this version: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// Opens the draft of the plugin, with a request for the agent. The user still has to send it.
+    func askForReadme(of pluginID: String) {
+        editPlugin(pluginID)
+        guard case .pluginDraft(let draftID) = page, let draft = pluginDraft(draftID) else {
+            return
+        }
+        let request = "Write a README.md for this plugin, and add \"pluginVersion\" to plugin.json. "
+            + "PLUGIN_GUIDE.md says what belongs in them. The author is: "
+        if drafts[draft.sessionID, default: ""].isEmpty {
+            drafts[draft.sessionID] = request
+        }
     }
 
     // MARK: Opening
@@ -90,16 +176,20 @@ extension AppModel {
         plugins.open(newRun, with: services, asPanel: sessionID != nil)
     }
 
+    /// `session` is the chat that the plugin is in. Nil means that it uses the agent of a new session.
     private func makePluginServices(
-        for package: PluginPackage, dataID: String, folder: CodeFolder?, projectID: UUID?,
+        for package: PluginPackage, dataID: String, folder: CodeFolder?, projectID: UUID?, session: ChatSession? = nil,
         isAccepted: @escaping @Sendable (PluginAccess) async -> Bool
     ) -> PluginServices {
         // Some users keep the key of their agent in the environment of the project.
         // Only the agent gets these variables, not the plugin.
-        let environment = project(projectID)?.environments.first
+        var environment = project(projectID)?.environments.first
+        if let session {
+            environment = self.environment(for: session)
+        }
         return PluginServices(
             permissions: package.manifest.allowed, dataID: dataID, storage: storage, folder: folder,
-            agent: newSessionAgent, agentVariables: environment?.variableValues ?? [:], isAccepted: isAccepted)
+            agent: session?.agent ?? newSessionAgent, agentVariables: environment?.variableValues ?? [:], isAccepted: isAccepted)
     }
 
     /// The files that a plugin sees: those of the session's own copy, or else the project folder.
@@ -161,6 +251,99 @@ extension AppModel {
         open(session, message: message, images: [])
     }
 
+    // MARK: Using a plugin in a chat
+
+    /// Shows a plugin between the messages of a chat, where the user can work with it.
+    func openInChat(_ mention: PluginMention, sessionID: UUID) {
+        let item = ChatItem(.plugin(PluginUse(mention)))
+        update(sessionID) { session in
+            session.items.append(item)
+            session.updatedAt = Date()
+        }
+        save()
+        if mention.manifest.kind == .ui {
+            runInChat(item.id, sessionID: sessionID)
+        }
+    }
+
+    /// Starts the plugin of this entry, also when it was running already.
+    func runInChat(_ itemID: UUID, sessionID: UUID) {
+        guard let session = session(sessionID), let item = session.items.first(where: { $0.id == itemID }),
+              case .plugin(let use) = item.content else {
+            return
+        }
+        reloadPlugins()
+        guard let package = installedPlugin(use.pluginID)?.package, package.manifest.kind == .ui else {
+            // The entry in the chat says what is wrong.
+            return
+        }
+        let projectID = session.projectID
+        let actions = PluginRun.AppActions(
+            draftMessage: { [weak self] text in self?.draftMessage(text, sessionID: sessionID, projectID: projectID) },
+            startSession: { [weak self] text in
+                try self?.checkIsOnScreen(sessionID)
+                self?.draftMessage(text, sessionID: nil, projectID: projectID)
+            },
+            openFile: { [weak self] path, line in
+                try self?.checkIsOnScreen(sessionID)
+                self?.openFile(path, line: line, projectID: projectID)
+            })
+        let newRun = PluginRun(package: package, projectID: projectID, request: use.request, actions: actions)
+        let services = makePluginServices(
+            for: package, dataID: package.manifest.id, folder: pluginFolder(of: projectID, session: session),
+            projectID: projectID, session: session,
+            // The user agreed to all of its permissions when they installed it.
+            isAccepted: { _ in true })
+        plugins.openInChat(newRun, with: services, itemID: itemID)
+    }
+
+    /// A plugin in a chat goes on while the user is somewhere else. It must not take them away from there.
+    private func checkIsOnScreen(_ sessionID: UUID) throws {
+        if selectedSession?.id != sessionID {
+            throw CrosscodeError("This only works while the chat of the plugin is open. Try again now.")
+        }
+    }
+
+    /// Takes the plugin out of the chat.
+    func closeInChat(_ item: ChatItem, sessionID: UUID) {
+        plugins.closeInChat([item])
+        update(sessionID) { session in
+            session.items.removeAll { $0.id == item.id }
+        }
+        save()
+    }
+
+    /// Sends the answers from the form of a chat plugin. The message takes the place of the form.
+    func sendForm(of package: PluginPackage, answers: [String], item: ChatItem, sessionID: UUID) {
+        guard let request = package.manifest.firstMessage(answers: answers), !isWorking(sessionID) else {
+            return
+        }
+        closeInChat(item, sessionID: sessionID)
+        send(PluginMention(manifest: package.manifest, request: request).message, to: sessionID)
+    }
+
+    /// A message that uses a chat plugin, ready for the agent.
+    struct ChatPluginMessage {
+        var messageForAgent: String
+        var canEditFiles: Bool
+    }
+
+    /// Nil for a message that uses no chat plugin.
+    func chatPlugin(for message: String) -> ChatPluginMessage? {
+        if pluginMention(in: message) == nil {
+            return nil
+        }
+        // The files may have changed since the list was made.
+        reloadPlugins()
+        guard let mention = pluginMention(in: message), mention.manifest.kind == .chat,
+              let package = installedPlugin(mention.manifest.id)?.package else {
+            return nil
+        }
+        return ChatPluginMessage(
+            messageForAgent: mention.messageForAgent(instructions: package.instructions),
+            canEditFiles: package.manifest.canEditFiles == true)
+    }
+
     // MARK: Making a plugin
 
     /// Starts a conversation in which the agent writes a new plugin.
@@ -192,6 +375,10 @@ extension AppModel {
     }
 
     func openPluginDraft(_ id: UUID) {
+        if let draft = pluginDraft(id), !usesSampleData, !isWorking(draft.sessionID) {
+            // With an older guide the agent can still go on, so a problem here is not worth a message.
+            try? storage.updateGuide(of: draft)
+        }
         view = .chat
         page = .pluginDraft(id)
     }
@@ -296,25 +483,42 @@ extension AppModel {
 
     // MARK: Installing
 
-    /// Installs exactly what the user saw in the dialog.
-    func install(_ package: PluginPackage) {
-        plugins.packageToInstall = nil
-        do {
-            try storage.install(package)
-        } catch {
-            errorMessage = "Crosscode could not install the plugin: \(error.localizedDescription)"
-            return
+    /// Installs exactly what the user saw in the dialog. `note` says what changed, and can be empty.
+    func install(_ package: PluginPackage, note: String) {
+        plugins.installation = nil
+        let startPage = page
+        Task {
+            do {
+                let problem = try await storage.installVersion(package, note: note)
+                finishInstalling(package, from: startPage)
+                if let problem {
+                    errorMessage = "The plugin is installed, but Crosscode could not keep it as a version: \(problem)"
+                }
+            } catch {
+                errorMessage = "Crosscode could not install the plugin: \(error.localizedDescription)"
+            }
         }
-        if case .pluginDraft(let draftID) = page,
+    }
+
+    private func finishInstalling(_ package: PluginPackage, from startPage: Page) {
+        // An earlier version must not go on with the permissions that it had.
+        plugins.closeInChats(pluginID: package.manifest.id)
+        if case .pluginDraft(let draftID) = startPage,
            let index = library.pluginDrafts?.firstIndex(where: { $0.id == draftID }) {
             library.pluginDrafts?[index].installedID = package.manifest.id
             save()
         }
-        openPlugins()
+        reloadPlugins()
+        if page == .pluginInfo(package.manifest.id) {
+            reloadPluginVersions()
+        } else if page == startPage {
+            page = .plugins
+        }
     }
 
     /// The draft that it was made from stays, so the user can install it again.
     func removePlugin(_ id: String) {
+        plugins.closeInChats(pluginID: id)
         do {
             try storage.removePlugin(id)
         } catch {

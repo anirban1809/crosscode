@@ -8,6 +8,7 @@ public enum HarnessKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case openCode
     case grokBuild
     case museCode
+    case kiro
     /// Models from many companies, which all work through the Claude Code program.
     case openRouter
 
@@ -22,6 +23,7 @@ public enum HarnessKind: String, Codable, CaseIterable, Identifiable, Sendable {
         case .openCode: return "OpenCode"
         case .grokBuild: return "xAI"
         case .museCode: return "Meta"
+        case .kiro: return "Kiro"
         case .openRouter: return "OpenRouter"
         }
     }
@@ -34,6 +36,7 @@ public enum HarnessKind: String, Codable, CaseIterable, Identifiable, Sendable {
         case .openCode: return "OpenCode"
         case .grokBuild: return "Grok Build"
         case .museCode: return "Muse Code"
+        case .kiro: return "Kiro"
         case .openRouter: return "OpenRouter"
         }
     }
@@ -62,6 +65,7 @@ public enum HarnessKind: String, Codable, CaseIterable, Identifiable, Sendable {
         case .openCode: return "opencode"
         case .grokBuild: return "grok"
         case .museCode: return "muse"
+        case .kiro: return "kiro-cli"
         }
     }
 
@@ -70,7 +74,7 @@ public enum HarnessKind: String, Codable, CaseIterable, Identifiable, Sendable {
     /// Nil when the provider has no such models.
     var smallModelWord: String? {
         switch self {
-        case .claudeCode: return "haiku"
+        case .claudeCode, .kiro: return "haiku"
         case .codex: return "luna"
         case .antigravity, .openCode, .grokBuild, .museCode, .openRouter: return nil
         }

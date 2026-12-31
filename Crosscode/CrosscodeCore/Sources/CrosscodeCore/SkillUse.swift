@@ -54,7 +54,8 @@ public enum SkillUse {
             return message
         }
         // Muse Code ignores the skills of a project until the user trusts it in the terminal.
-        let mayIgnoreSkill = harness == .museCode && skill.origin == .project
+        // Kiro only knows "/name" in its own terminal screen. From here, it reads that as ordinary text.
+        let mayIgnoreSkill = harness == .kiro || (harness == .museCode && skill.origin == .project)
         if skill.harness == harness && !mayIgnoreSkill {
             return startOwnSkill(skill, request: request)
         }

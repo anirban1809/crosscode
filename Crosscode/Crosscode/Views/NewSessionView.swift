@@ -29,6 +29,7 @@ struct NewSessionView: View {
                     opensListsAbove: false,
                     onChooseAgent: { model.newSession.agent = $0 },
                     onSend: { model.startNewSession() },
+                    onOpenPlugin: { model.startNewSession(with: $0) },
                     onDetachText: { model.discardHandoff() }
                 )
                 HStack(spacing: 10) {

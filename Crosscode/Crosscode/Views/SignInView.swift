@@ -25,13 +25,15 @@ struct SignInView: View {
         switch phase {
         case .starting, .waitingForBrowser: return "Sign in to \(signIn.harness.name)"
         case .finished: return "You are signed in"
-        case .failed: return "You are not signed in"
+        case .failed: return "Signing in did not work"
         }
     }
 
     @ViewBuilder
     private var content: some View {
         switch phase {
+        case .starting where !signIn.harness.saysLoginPage:
+            progress("Sign in on the page that opens in your browser.")
         case .starting:
             progress("Running \(signIn.harness.loginCommand)")
         case .waitingForBrowser(let page):

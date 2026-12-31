@@ -22,6 +22,7 @@ public enum PluginGuide {
     | File | For |
     | --- | --- |
     | `plugin.json` | Every plugin |
+    | `README.md` | Every plugin. It tells the user about the plugin |
     | `main.js` | A plugin that shows controls (`"kind": "ui"`) |
     | `instructions.md` | A plugin that starts a conversation (`"kind": "chat"`) |
 
@@ -36,6 +37,10 @@ public enum PluginGuide {
       "id": "release-notes",
       "name": "Release notes",
       "description": "Turns the commits since a version into release notes",
+      "pluginVersion": "1.0.0",
+      "author": { "name": "Mira Lang", "email": "mira@example.com", "website": "https://example.com" },
+      "homepage": "https://example.com/release-notes",
+      "license": "MIT",
       "icon": "doc.text",
       "kind": "ui",
       "opensIn": "page",
@@ -50,14 +55,27 @@ public enum PluginGuide {
     }
     ```
 
-    - `id`: small letters, numbers and dashes. The user opens the plugin with `/release-notes`.
+    - `id`: small letters, numbers and dashes. The user types `@release-notes` to use the plugin inside a chat,
+      or `/release-notes` to open it in its own place.
+    - `version`: always 1. It is the version of this file format, not of the plugin.
+    - `pluginVersion`: the version of the plugin. Start with `"1.0.0"`. Crosscode keeps each version that the user
+      installs, so raise it when you change a plugin that was finished before: the last number for a repair,
+      and the middle one for something new.
+    - `author`, `homepage`, `license`: only what the user told you. Leave out the rest, and do not make anything up.
     - `icon`: the name of a picture from Apple's SF Symbols, such as `doc.text`, `checklist`, `ant` or `chart.bar`.
-    - `opensIn`: `"page"` for the whole window, or `"panel"` for a narrow panel next to a chat.
+    - `opensIn`: the plugin's own place. `"page"` is the whole window, and `"panel"` a narrow panel next to a chat.
+      Inside a chat, every plugin is about as wide as a message, so the view has to work there too.
     - `permissions`: only what the plugin needs. Leave out the rest. The user has to agree to each of them.
     - `commands`: each command is a list of words, and the first word is a program. There is no shell, so `|`, `>`
       and `&&` do not work. Read the output in `main.js` instead.
     - `{version}` is a blank that the script fills in. A value can't start with a dash.
       Programs that run code, such as `sh`, `python3` or `node`, can't have blanks.
+
+    ## README.md
+
+    The user sees this when they click on the plugin in the list of plugins. Say in plain words what the plugin does,
+    how to use it, and which programs it needs, such as `gh`. Start with a sentence and not with the name, because
+    the name is already above it. It is Markdown without pictures. Keep it up to date when you change the plugin.
 
     ## main.js
 
@@ -93,7 +111,8 @@ public enum PluginGuide {
     - `state` has all values. Crosscode calls `view` again after each change, so change `state` and nothing else.
     - `view` only describes what to show. It must not change `state` or call `crosscode`.
     - `actions` do the work. Each gets `state` and the argument of the block that was clicked.
-    - The action `open` runs once when the plugin opens.
+    - The action `open` runs once when the plugin opens. Its argument is what the user typed after the name:
+      for `@release-notes v2.1` that is `"v2.1"`. It is `""` when there is nothing.
     - While an action is busy, its button shows that. To show more, set a value in `state` and use `loading`.
     - An error stops the action and the user sees its message. Use `try` and `catch` when something may fail.
     - It is plain JavaScript in one file. There is no `import`, `require`, `fetch`, `setTimeout`, HTML or CSS.
@@ -174,6 +193,7 @@ public enum PluginGuide {
     ```
 
     The user fills in the form, and the answers become the first message. `instructions.md` tells the agent
-    how to work, in plain sentences. A chat plugin has no `permissions`, because the user's agent asks for those itself.
+    how to work, in plain sentences. The user can also type `@bug-report` in a chat that is already going on,
+    with or without a request behind it, so the instructions must not depend on the form. A chat plugin has no `permissions`, because the user's agent asks for those itself.
     """#
 }

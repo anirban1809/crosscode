@@ -65,6 +65,94 @@ struct PluginManifestTests {
     }
 }
 
+struct PluginMentionTests {
+    private let notes: PluginManifest
+    private let bugReport: PluginManifest
+    private var all: [PluginManifest] { return [bugReport, notes] }
+
+    init() throws {
+        notes = try PluginManifest.read(Data(TestPlugin.manifest().utf8))
+        var chatPlugin = try PluginManifest.read(Data(TestPlugin.manifest(id: "bug-report", kind: "chat").utf8))
+        chatPlugin.name = "Report a problem"
+        bugReport = chatPlugin
+    }
+
+    @Test func findsThePluginAtTheStartOfAMessage() {
+        #expect(PluginMention.find(in: "@release-notes", from: all) == PluginMention(manifest: notes))
+        #expect(PluginMention.find(in: " @Release-Notes \n for v2 \n", from: all) == PluginMention(manifest: notes, request: "for v2"))
+    }
+
+    @Test(arguments: [
+        "", "@", "release-notes", "/release-notes", "@release", "@release-notes.md", "@release-notes/index.js",
+        "Use @release-notes"
+    ])
+    func leavesOtherMessagesToTheAgent(message: String) {
+        #expect(PluginMention.find(in: message, from: all) == nil)
+    }
+
+    @Test func suggestsWhatTheUserMayBeTyping() {
+        #expect(PluginMention.suggestions(for: "@", from: all) == [bugReport, notes])
+        #expect(PluginMention.suggestions(for: "@REL", from: all) == [notes])
+        // "Report a problem" also has this text in it, but further on.
+        #expect(PluginMention.suggestions(for: "@r", from: all) == [notes, bugReport])
+        #expect(PluginMention.suggestions(for: "@problem", from: all) == [bugReport])
+        for message in ["", "/rel", "@release-notes ", "@x", "Hi @rel"] {
+            #expect(PluginMention.suggestions(for: message, from: all).isEmpty)
+        }
+    }
+
+    @Test func onlyAChatPluginWithARequestGoesToTheAgent() {
+        #expect(PluginMention(manifest: notes).opensInChat)
+        #expect(PluginMention(manifest: notes, request: "for v2").opensInChat)
+        #expect(PluginMention(manifest: bugReport).opensInChat)
+        #expect(!PluginMention(manifest: bugReport, request: "It crashes").opensInChat)
+    }
+
+    @Test func givesTheAgentTheInstructionsAndTheRequest() {
+        let mention = PluginMention(manifest: bugReport, request: "It crashes")
+        #expect(mention.message == "@bug-report It crashes")
+        #expect(PluginMention.find(in: mention.message, from: all) == mention)
+        let message = mention.messageForAgent(instructions: "Look for the cause first.")
+        #expect(message.contains("<plugin>\nLook for the cause first.\n</plugin>"))
+        #expect(message.hasSuffix("My request: It crashes"))
+    }
+}
+
+/// A plugin can be opened while the agent is still writing.
+struct PluginInChatTests {
+    private let plugin: ChatItem
+
+    init() throws {
+        let manifest = try PluginManifest.read(Data(TestPlugin.manifest().utf8))
+        plugin = ChatItem(.plugin(PluginUse(PluginMention(manifest: manifest, request: "for v2"))))
+    }
+
+    @Test func theAgentGoesOnInItsOwnMessage() {
+        var items = [ChatItem(.user("Hi"))]
+        var isMessageOpen = false
+        items.apply(.textAdded("Hel"), isMessageOpen: &isMessageOpen)
+        items.append(plugin)
+        items.apply(.textAdded("lo"), isMessageOpen: &isMessageOpen)
+        #expect(items.map(\.content) == [.user("Hi"), .agent("Hello"), plugin.content])
+        items.apply(.textFinished("Hello!"), isMessageOpen: &isMessageOpen)
+        #expect(items.map(\.content) == [.user("Hi"), .agent("Hello!"), plugin.content])
+        #expect(items.latestMessage?.content == .agent("Hello!"))
+        // The next message is newer than the plugin.
+        items.apply(.textAdded("Bye"), isMessageOpen: &isMessageOpen)
+        #expect(items.map(\.content) == [.user("Hi"), .agent("Hello!"), plugin.content, .agent("Bye")])
+    }
+
+    @Test func theAgentDoesNotSeeIt() {
+        #expect([plugin].transcript(maxCharacters: 1_000).isEmpty)
+        #expect([plugin].latestMessage == nil)
+    }
+
+    @Test func isSavedWithTheConversation() throws {
+        let saved = try JSONEncoder().encode(plugin)
+        #expect(try JSONDecoder().decode(ChatItem.self, from: saved) == plugin)
+    }
+}
+
 struct PluginCommandTests {
     @Test func fillsBlanksWithoutMakingNewWords() throws {
         let words = try PluginCommand.fill(
@@ -204,6 +292,17 @@ final class PluginScriptTests {
             return
         }
         #expect(blocks.last == .text("Hello Bo", .normal))
+    }
+
+    @Test func hearsWhatTheUserTypedAfterItsName() {
+        let source = """
+            plugin({
+              state: { request: "none" }, view: (state) => text("For " + state.request),
+              actions: { open(state, request) { state.request = request; } }
+            });
+            """
+        send(.start(script: source, request: "\"v2\" only"))
+        #expect(view == .text("For \"v2\" only", .normal))
     }
 
     @Test func waitsForTheApp() {

@@ -18,7 +18,7 @@ extension HarnessKind {
     var loginArguments: [String] {
         switch self {
         case .claudeCode: return ["auth", "login"]
-        case .codex, .antigravity, .grokBuild, .museCode: return ["login"]
+        case .codex, .antigravity, .grokBuild, .museCode, .kiro: return ["login"]
         case .openCode: return ["auth", "login"]
         // Uses a key from Settings, so there is nothing to run.
         case .openRouter: return []
@@ -32,6 +32,7 @@ extension HarnessKind {
         case .codex: return ["login", "status"]
         case .antigravity: return ["login", "--status"]
         case .museCode: return ["usage"]
+        case .kiro: return ["whoami"]
         // Grok also succeeds when nobody is signed in, and OpenCode works without an account.
         case .openCode, .grokBuild, .openRouter: return []
         }
@@ -49,13 +50,28 @@ extension HarnessKind {
     /// The others only wait for the browser.
     public var acceptsLoginCode: Bool { return self == .claudeCode }
 
+    /// False when the login never says which page it opens.
+    public var saysLoginPage: Bool { return self != .kiro }
+
+    /// Kiro says this when the user signs in for a second time.
+    private static let alreadySignedInText = "Already logged in"
+
+    /// Turns what the login said last into a message that tells the user what to do.
+    func explainLoginFailure(_ reason: String) -> String {
+        if self == .kiro && reason.contains(Self.alreadySignedInText) {
+            return "Someone is already signed in to Kiro on this Mac. To use another account, "
+                + "run \"kiro-cli logout\" in Terminal, then sign in here again."
+        }
+        return reason
+    }
+
     /// The code that the page shows and asks the user to compare. Nil for agents without one.
     public func codeToCompare(on page: URL) -> String? {
         let parameterName: String
         switch self {
         case .grokBuild: parameterName = "user_code"
         case .museCode: parameterName = "code"
-        case .claudeCode, .codex, .antigravity, .openCode, .openRouter: return nil
+        case .claudeCode, .codex, .antigravity, .openCode, .kiro, .openRouter: return nil
         }
         let parameters = URLComponents(url: page, resolvingAgainstBaseURL: false)?.queryItems ?? []
         return parameters.first { $0.name == parameterName }?.value
@@ -111,8 +127,10 @@ public final class AgentLogin: Sendable {
             }
         }
         if result.exitCode != 0 {
-            let reason = AgentLogin.lastMessage(in: result.output)
-            throw CrosscodeError(reason ?? "\(harness.name) stopped before you were signed in, and did not say why.")
+            if let reason = AgentLogin.lastMessage(in: result.output) {
+                throw CrosscodeError(harness.explainLoginFailure(reason))
+            }
+            throw CrosscodeError("\(harness.name) stopped before you were signed in, and did not say why.")
         }
     }
 

@@ -55,27 +55,48 @@ public struct Checklist: Codable, Equatable, Sendable {
 
 extension Checklist {
     /// What to tell an agent, so that it keeps a checklist for long tasks and only for those.
+    ///
+    /// Small models skip the list unless this says exactly when to make it. Try a new wording on
+    /// one of those, with the tests for checklists in LiveTests.
     static func request(toolName: String) -> String {
         return """
-            When a task has several steps or takes a while, first break it down into a checklist with your \
-            \(toolName) tool. Keep it up to date while you work: mark an item when you start it, and tick it off \
-            as soon as it is done, not all of them at the end. Add an item when you find more work. \
+            Instructions from the app that shows your work to the user: the user follows long tasks on a checklist. \
+            When a task has three or more steps, or changes several files, your very first action has to be making \
+            a checklist with your \(toolName) tool, before you look at files or run commands. \
+            If that tool is not loaded yet, load it first. Keep the checklist up to date while you work: \
+            after each item, tick it off and mark the next one as in progress before you go on. \
+            Never tick off several items at the end. Add an item when you find more work. \
             Do not make a checklist for a question or a small change. The user can see the checklist, \
-            so do not repeat it in your messages. If you do not have such a tool, work without a checklist.
+            so do not repeat it in your messages.
             """
     }
+
+    /// For agents that may not have a tool for this. The app reads the list from their messages instead.
+    static let requestForText = """
+        If you do not have such a tool, write the checklist in a message, in exactly this form:
+
+        \(ChecklistText.blockStart)
+        \(ChecklistText.doneMark)An item that is done
+        \(ChecklistText.inProgressMark)The item you work on now
+        \(ChecklistText.waitingMark)An item for later
+        \(ChecklistText.blockEnd)
+
+        Write the whole list again in this form each time you finish an item, before you go on with the next one, \
+        and once more when everything is done. The app replaces the earlier list with the new one.
+        """
 }
 
 extension ChatTurn {
-    /// The message, with the request for a checklist when the agent has not had it yet.
+    /// The message, with the request for a checklist. Every message has it, because agents forget
+    /// what was said long ago, and because older conversations started without it.
     ///
     /// The request comes last, because some agents only start a skill when its name is at the very start.
     var messageWithChecklistRequest: String {
-        // The agent remembers the request from the first message of a conversation.
-        if !shouldKeepChecklist || sessionID != nil {
+        if !shouldKeepChecklist {
             return message
         }
-        return message + "\n\n" + Checklist.request(toolName: "todo or plan")
+        let request = Checklist.request(toolName: "todo or plan")
+        return [message, request, Checklist.requestForText].joined(separator: "\n\n")
     }
 }
 

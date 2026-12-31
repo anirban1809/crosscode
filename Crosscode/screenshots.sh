@@ -68,3 +68,8 @@ take 39 plugin project
 take 40 pluginPanel project hidden plugin-panel
 take 41 chatPlugin project hidden chat-plugin
 take 42 checklist project
+take 43 pluginMentions project hidden plugin-mentions
+take 44 pluginInChat project hidden plugin-in-chat
+take 45 pluginFormInChat project hidden plugin-form-in-chat
+take 46 pluginInfo project hidden plugin-info
+take 47 pluginVersions project hidden plugin-versions

@@ -10,10 +10,14 @@ struct ACPScript {
     var session: String
     /// What the agent prints before that answer, such as the earlier messages.
     var linesBeforeSession: [String] = []
+    /// What the agent prints right after that answer, without being asked.
+    var linesAfterSession: [String] = []
     /// The ids of the ways to sign in that the agent offers.
     var signInMethods: [String] = []
     /// Why each turn ends. "end_turn" for turns that are not in this list.
     var stopReasons: [String] = []
+    /// After this line, the agent waits for an answer or for the request to stop.
+    var lineThatWaits: String?
 
     struct Outcome {
         var events: [ChatEvent]
@@ -68,11 +72,15 @@ struct ACPScript {
             script += "echo '\(line)'\n"
         }
         script += "echo '{\"id\":'$id',\"result\":\(session)}'\n"
+        for line in linesAfterSession {
+            // The pause makes sure that Crosscode is already waiting.
+            script += "sleep 0.2; echo '\(line)'\n"
+        }
         for (index, prompt) in prompts.enumerated() {
             script += "settings; promptid=$id\n"
             for line in prompt {
                 script += "echo '\(line)'\n"
-                if line.contains("request_permission") || line.contains("exit_plan_mode\",\"params") {
+                if line == lineThatWaits || line.contains("request_permission") || line.contains("exit_plan_mode\",\"params") {
                     script += "get\n"
                 }
             }

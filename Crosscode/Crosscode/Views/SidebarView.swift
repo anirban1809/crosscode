@@ -126,13 +126,15 @@ struct SidebarView: View {
     private var isOnProjects: Bool {
         switch model.page {
         case .projects, .environment, .importProjects: return true
-        case .newSession, .session, .skills, .plugins, .newPlugin, .plugin, .pluginDraft, .settings: return false
+        case .newSession, .session, .skills, .plugins, .newPlugin, .plugin, .pluginInfo, .pluginDraft,
+             .settings:
+            return false
         }
     }
 
     private var isOnPlugins: Bool {
         switch model.page {
-        case .plugins, .newPlugin, .plugin, .pluginDraft: return true
+        case .plugins, .newPlugin, .plugin, .pluginInfo, .pluginDraft: return true
         case .newSession, .session, .projects, .environment, .importProjects, .skills, .settings: return false
         }
     }

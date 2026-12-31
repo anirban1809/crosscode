@@ -7,7 +7,8 @@ import Foundation
 struct PluginRequest: Codable, Sendable {
     enum Content: Codable, Sendable {
         /// Loads the script and shows it for the first time.
-        case start(script: String)
+        /// `request` is what the user typed after the name of the plugin.
+        case start(script: String, request: String = "")
         /// The user clicked something.
         case act(name: String, argument: PluginValue)
         /// The user changed a value, for example by typing in a field.

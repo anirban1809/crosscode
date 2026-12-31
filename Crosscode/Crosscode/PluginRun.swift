@@ -15,8 +15,8 @@ final class PluginRun {
     /// Does what the plugin asks of the app. Nil in a preview, which only shows what would happen.
     struct AppActions {
         var draftMessage: (String) -> Void
-        var startSession: (String) -> Void
-        var openFile: (String, Int?) -> Void
+        var startSession: (String) throws -> Void
+        var openFile: (String, Int?) throws -> Void
     }
 
     private struct AccessRequest {
@@ -27,6 +27,8 @@ final class PluginRun {
     let package: PluginPackage
     /// The project that it works with.
     let projectID: UUID?
+    /// What the user typed after its name. Empty when there was nothing.
+    private let request: String
     private let actions: AppActions?
 
     /// Nil until the script has shown something.
@@ -47,9 +49,13 @@ final class PluginRun {
     private var services: PluginServices?
     private var calls: [Int: Task<Void, Never>] = [:]
 
-    init(package: PluginPackage, projectID: UUID?, actions: AppActions?, acceptedAccess: Set<PluginAccess> = []) {
+    init(
+        package: PluginPackage, projectID: UUID?, request: String = "", actions: AppActions?,
+        acceptedAccess: Set<PluginAccess> = []
+    ) {
         self.package = package
         self.projectID = projectID
+        self.request = request
         self.actions = actions
         self.acceptedAccess = acceptedAccess
     }
@@ -62,7 +68,7 @@ final class PluginRun {
             self?.handle(event)
         }
         self.process = process
-        process.start(script: package.script)
+        process.start(script: package.script, request: request)
     }
 
     func stop() {
@@ -191,7 +197,7 @@ final class PluginRun {
             }
         case "chat.start":
             if let actions {
-                actions.startSession(text)
+                try actions.startSession(text)
             } else {
                 previewedText = PreviewedText(
                     explanation: "Once installed, this starts a new session with this message:", text: text)
@@ -201,7 +207,7 @@ final class PluginRun {
             if text.hasPrefix("/") || text.components(separatedBy: "/").contains("..") {
                 throw CrosscodeError("\(text) is not a file of this project.")
             }
-            openFile(text, line: arguments.dropFirst().first)
+            try openFile(text, line: arguments.dropFirst().first)
         default:
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
@@ -209,13 +215,13 @@ final class PluginRun {
         return true
     }
 
-    private func openFile(_ path: String, line: PluginValue?) {
+    private func openFile(_ path: String, line: PluginValue?) throws {
         var lineNumber: Int?
         if case .number(let number)? = line, number >= 1, number < Double(Int32.max) {
             lineNumber = Int(number)
         }
         if let actions {
-            actions.openFile(path, lineNumber)
+            try actions.openFile(path, lineNumber)
         } else {
             previewedText = PreviewedText(explanation: "Once installed, this opens the file:", text: path)
         }

@@ -122,7 +122,7 @@ import Testing
             ACPScript.text("Done.")
         ]])
         #expect(outcome.events == [
-            .toolStarted(ToolUse(id: "t1", kind: .edit, title: "Edited a.txt")),
+            .toolStarted(ToolUse(id: "t1", kind: .edit, title: "Wrote a.txt, 1 line")),
             .textAdded("Info: "), .textAdded("a.txt"), .textFinished("Info: a.txt"),
             .toolFinished(id: "t1", output: "", failed: false),
             .textAdded("Done."), .textFinished("Done.")

@@ -152,14 +152,16 @@ private struct ChatItemView: View {
         case .quote(let quote):
             QuoteView(quote: quote)
         case .agent(let text):
-            let isBeingWritten = model.isWorking(session.id) && item.id == session.items.last?.id
+            let isBeingWritten = model.isWorking(session.id) && item.id == session.items.latestMessage?.id
+            // A checklist in the text moves to its own entry once the message is complete.
+            let text = ChecklistText(text).otherText
             MessageWithActions(
                 text: text, isUserMessage: false, isAlwaysShown: isLatestReply, isHidden: isBeingWritten
             ) {
                 MarkdownText(text, isAnimated: isAnimated, selection: selection, fileLinks: fileLinks)
             }
         case .tools(let tools):
-            let isInProgress = model.isWorking(session.id) && item.id == session.items.last?.id
+            let isInProgress = model.isWorking(session.id) && item.id == session.items.latestMessage?.id
             ToolList(tools: tools, isInProgress: isInProgress, isAnimated: isAnimated)
         case .checklist(let checklist):
             ChecklistView(checklist: checklist)
@@ -173,7 +175,10 @@ private struct ChatItemView: View {
             ChangesSummary(files: files)
                 .entrance(isAnimated: isAnimated)
         case .check(let check):
-            CheckView(session: session, check: check, isLatest: item.id == session.items.last?.id)
+            CheckView(session: session, check: check, isLatest: item.id == session.items.latestMessage?.id)
+                .entrance(isAnimated: isAnimated)
+        case .plugin(let use):
+            PluginInChat(session: session, item: item, use: use)
                 .entrance(isAnimated: isAnimated)
         case .notice(let text):
             Text(text)

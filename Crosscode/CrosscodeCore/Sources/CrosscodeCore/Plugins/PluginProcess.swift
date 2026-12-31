@@ -34,13 +34,14 @@ public final class PluginProcess {
         self.onEvent = onEvent
     }
 
-    public func start(script: String) {
+    /// `request` is what the user typed after the name of the plugin.
+    public func start(script: String, request: String = "") {
         let id = makeID()
-        let firstRequest = PluginRequest(id: id, content: .start(script: script))
+        let firstRequest = PluginRequest(id: id, content: .start(script: script, request: request))
         guard let firstLine = try? PluginLine.write(firstRequest) else {
             return
         }
-        let request = CommandRequest(
+        let command = CommandRequest(
             program: program, arguments: [PluginHelper.argument], folder: NSTemporaryDirectory(), input: firstLine)
         let input = input
         // Keeps the messages in the order in which they came.
@@ -51,7 +52,7 @@ public final class PluginProcess {
                     self?.receive(line)
                 }
             }
-            _ = try? await CommandRunner.run(request, liveInput: input, keepsOutput: false) { line in
+            _ = try? await CommandRunner.run(command, liveInput: input, keepsOutput: false) { line in
                 linesInput.yield(line)
             }
             linesInput.finish()

@@ -46,6 +46,11 @@ enum SampleData {
         case plugin
         case pluginPanel
         case chatPlugin
+        case pluginMentions
+        case pluginInChat
+        case pluginFormInChat
+        case pluginInfo
+        case pluginVersions
         case checklist
     }
 
@@ -204,7 +209,7 @@ enum SampleData {
                 model.skillBrowser.save()
             }
         case .plugins, .newPlugin, .pluginBuilder, .pluginPermission, .pluginProblem, .pluginInstall, .plugin,
-             .pluginPanel, .chatPlugin:
+             .pluginPanel, .chatPlugin, .pluginMentions, .pluginInChat, .pluginFormInChat, .pluginInfo, .pluginVersions:
             PluginSamples.show(scene, in: model)
         }
         for session in model.library.sessions {
@@ -428,6 +433,7 @@ enum SampleData {
         ]),
         HarnessInfo(kind: .grokBuild, status: .signInNeeded),
         HarnessInfo(kind: .museCode, status: .notInstalled),
+        HarnessInfo(kind: .kiro, status: .notInstalled),
         HarnessInfo(kind: .openRouter, status: .signInNeeded)
     ]
 
@@ -627,7 +633,7 @@ enum SampleData {
             ChatItem(.tools([
                 ToolUse(id: "1", kind: .read, title: "Read client.go", status: .done),
                 ToolUse(id: "2", kind: .search, title: "Searched for StatusError", details: "carrier/client.go", status: .done),
-                ToolUse(id: "3", kind: .edit, title: "Edited client.go", status: .done)
+                ToolUse(id: "3", kind: .edit, title: "Changed Track in client.go: wait := firstWait", status: .done)
             ])),
             ChatItem(.agent("""
                 `Track` now tries up to three times when the carrier is down.
@@ -694,7 +700,7 @@ enum SampleData {
             ]))),
             ChatItem(.tools([
                 ToolUse(id: "1", kind: .search, title: "Searched for carrier.Client", status: .done),
-                ToolUse(id: "2", kind: .edit, title: "Edited client.go", status: .done)
+                ToolUse(id: "2", kind: .edit, title: "Changed Track in client.go: wait := firstWait", status: .done)
             ])),
             ChatItem(.agent("The client now tries again when a carrier is down. Next is the setting.")),
             ChatItem(.tools([ToolUse(id: "3", kind: .read, title: "Read config.go")]))

@@ -19,6 +19,8 @@ public struct ChatItem: Codable, Identifiable, Equatable, Sendable {
         case plan(UUID)
         case changes([ChangedFile])
         case check(CheckResult)
+        /// A plugin that the user opened between the messages. The agent does not see it.
+        case plugin(PluginUse)
         /// Something Crosscode did, such as saving a commit.
         case notice(String)
         case problem(String)
@@ -40,6 +42,13 @@ public struct ChatItem: Codable, Identifiable, Equatable, Sendable {
         case .problem, .signInNeeded: return true
         default: return false
         }
+    }
+
+    var isPlugin: Bool {
+        if case .plugin = content {
+            return true
+        }
+        return false
     }
 
     static let switchNoticeStart = "Switched to "
@@ -155,7 +164,8 @@ public enum ChatEvent: Equatable, Sendable {
     /// A complete message. It replaces the characters that came before it.
     case textFinished(String)
     case toolStarted(ToolUse)
-    case toolFinished(id: String, output: String, failed: Bool)
+    /// The new title is for agents that only say what they did when it is done. Nil keeps the title as it is.
+    case toolFinished(id: String, output: String, failed: Bool, newTitle: String? = nil)
     /// The agent made a checklist or changed it. This is always the whole list.
     case checklistChanged(Checklist)
 }
@@ -184,11 +194,22 @@ public protocol ChatAgent: Sendable {
 }
 
 extension Array where Element == ChatItem {
+    /// Where the last entry is that is not a plugin. The user can open a plugin while the agent is still
+    /// writing. The agent then goes on in its own entry, above the plugin.
+    private var latestMessageIndex: Int? {
+        return lastIndex { !$0.isPlugin }
+    }
+
+    /// The last entry that is not a plugin. Nil when there is none.
+    public var latestMessage: ChatItem? {
+        return latestMessageIndex.map { self[$0] }
+    }
+
     /// Adds what the agent reported to the end of the conversation.
     public mutating func apply(_ event: ChatEvent, isMessageOpen: inout Bool) {
         switch event {
         case .textAdded(let newText):
-            if isMessageOpen, let last = indices.last, case .agent(let text) = self[last].content {
+            if isMessageOpen, let last = latestMessageIndex, case .agent(let text) = self[last].content {
                 self[last].content = .agent(text + newText)
             } else {
                 append(ChatItem(.agent(newText)))
@@ -196,23 +217,37 @@ extension Array where Element == ChatItem {
             }
 
         case .textFinished(let text):
-            if isMessageOpen, let last = indices.last, case .agent = self[last].content {
-                self[last].content = .agent(text)
-            } else {
-                append(ChatItem(.agent(text)))
+            let message = ChecklistText(text)
+            var openIndex: Int?
+            if isMessageOpen, let last = latestMessageIndex, case .agent = self[last].content {
+                openIndex = last
             }
             isMessageOpen = false
 
+            if message.otherText.isEmpty && message.checklist != nil {
+                // The checklist has its own entry, so nothing is left of the message.
+                if let openIndex {
+                    remove(at: openIndex)
+                }
+            } else if let openIndex {
+                self[openIndex].content = .agent(message.otherText)
+            } else {
+                append(ChatItem(.agent(message.otherText)))
+            }
+            if let checklist = message.checklist {
+                apply(.checklistChanged(checklist), isMessageOpen: &isMessageOpen)
+            }
+
         case .toolStarted(let tool):
             isMessageOpen = false
-            if let last = indices.last, case .tools(let tools) = self[last].content {
+            if let last = latestMessageIndex, case .tools(let tools) = self[last].content {
                 self[last].content = .tools(tools + [tool])
             } else {
                 append(ChatItem(.tools([tool])))
             }
 
-        case .toolFinished(let id, let output, let failed):
-            finishTool(id: id, output: output, failed: failed)
+        case .toolFinished(let id, let output, let failed, let newTitle):
+            finishTool(id: id, output: output, failed: failed, newTitle: newTitle)
 
         case .checklistChanged(let checklist):
             if let index = latestChecklistIndex {
@@ -245,13 +280,16 @@ extension Array where Element == ChatItem {
         return checklist
     }
 
-    private mutating func finishTool(id: String, output: String, failed: Bool) {
+    private mutating func finishTool(id: String, output: String, failed: Bool, newTitle: String?) {
         for itemIndex in indices.reversed() {
             guard case .tools(var tools) = self[itemIndex].content,
                   let toolIndex = tools.firstIndex(where: { $0.id == id }) else {
                 continue
             }
             tools[toolIndex].status = failed ? .failed : .done
+            if let newTitle {
+                tools[toolIndex].title = newTitle
+            }
             if !output.isEmpty {
                 let command = tools[toolIndex].details
                 tools[toolIndex].details = command.isEmpty ? output : command + "\n\n" + output
@@ -264,8 +302,8 @@ extension Array where Element == ChatItem {
     /// Says that the user has to sign in first. Returns the id of the new entry.
     public mutating func addSignInNeeded(_ error: SignInNeededError) -> UUID {
         // Claude Code also sends the same text as a normal message. Showing it once is enough.
-        if case .agent(let text) = last?.content, error.message.hasSuffix(text) {
-            removeLast()
+        if let last = latestMessageIndex, case .agent(let text) = self[last].content, error.message.hasSuffix(text) {
+            remove(at: last)
         }
         let item = ChatItem(.signInNeeded(error.harness, error.message))
         append(item)
@@ -376,11 +414,13 @@ extension ClaudeCodeAgent: ChatAgent {
 
     /// Claude Code leaves out its checklist when another app starts it. The first setting brings it back.
     /// The second one chooses the tool that sends the whole list each time, instead of single changes.
+    /// The third one has the tool ready from the start. Otherwise the agent has to search for it first.
     static func chatEnvironment(for turn: ChatTurn) -> [String: String] {
         var environment = turn.extraEnvironment
         if turn.shouldKeepChecklist {
             environment["CLAUDE_CODE_ENABLE_TODO_TOOLS"] = "1"
             environment["CLAUDE_CODE_ENABLE_TASKS"] = "0"
+            environment["CLAUDE_CODE_UPFRONT_TOOLS"] = checklistTool
         }
         return environment
     }
@@ -484,17 +524,37 @@ extension ClaudeCodeAgent: ChatAgent {
         switch name {
         case "Read":
             return ToolUse(id: id, kind: .read, title: "Read \(fileName)")
-        case "Edit", "Write", "NotebookEdit":
-            return ToolUse(id: id, kind: .edit, title: "Edited \(fileName)")
+        case "Edit":
+            let title = EditSummary.describe(
+                fileName: fileName,
+                oldText: input["old_string"] as? String ?? "",
+                newText: input["new_string"] as? String ?? "")
+            return ToolUse(id: id, kind: .edit, title: title)
+        case "Write":
+            let content = input["content"] as? String ?? ""
+            let title = EditSummary.describe(fileName: fileName, oldText: "", newText: content)
+            return ToolUse(id: id, kind: .edit, title: title)
+        case "NotebookEdit":
+            return ToolUse(id: id, kind: .edit, title: describeNotebookEdit(input))
         case "Bash":
             let command = input["command"] as? String ?? ""
-            let description = input["description"] as? String ?? command
+            let description = input["description"] as? String ?? CommandSummary.describe(command)
             return ToolUse(id: id, kind: .command, title: shorten(description), details: command)
         case "Grep", "Glob":
             return ToolUse(id: id, kind: .search, title: "Searched for \(shorten(pattern, to: 60))")
         default:
             let description = input["description"] as? String ?? "Used \(name)"
             return ToolUse(id: id, kind: .other, title: shorten(description))
+        }
+    }
+
+    private static func describeNotebookEdit(_ input: [String: Any]) -> String {
+        let path = input["notebook_path"] as? String ?? ""
+        let fileName = (path as NSString).lastPathComponent
+        switch input["edit_mode"] as? String {
+        case "insert": return "Added a cell to \(fileName)"
+        case "delete": return "Removed a cell from \(fileName)"
+        default: return "Changed a cell in \(fileName)"
         }
     }
 }
@@ -570,30 +630,84 @@ extension CodexAgent: ChatAgent {
                 onEvent(.checklistChanged(checklist))
             }
         } else if type == "item.started", let tool = readTool(item, id: id) {
+            if let path = pathOfOnlyEdit(item) {
+                builder.textBeforeEdit[id] = readSmallFile(path)
+            }
             onEvent(.toolStarted(tool))
         } else if type == "item.completed" && itemType == "agent_message" {
             onEvent(.textFinished(item["text"] as? String ?? ""))
         } else if type == "item.completed" {
             let output = item["aggregated_output"] as? String ?? ""
             let failed = item["status"] as? String == "failed"
-            onEvent(.toolFinished(id: id, output: String(output.prefix(maxOutputCharacters)), failed: failed))
+            let newTitle = failed ? nil : describeFinishedEdit(item, id: id, builder: builder)
+            onEvent(.toolFinished(
+                id: id, output: String(output.prefix(maxOutputCharacters)), failed: failed, newTitle: newTitle))
         }
+    }
+
+    // MARK: Edits
+
+    /// Codex only names the files that it edits. To say what it did, Crosscode compares the file
+    /// before and after. Nil when that shows nothing, such as when the edit was there before the first look.
+    private static func describeFinishedEdit(
+        _ item: [String: Any], id: String, builder: ReplyBuilder
+    ) -> String? {
+        guard let oldText = builder.textBeforeEdit.removeValue(forKey: id), !oldText.isEmpty,
+              let path = pathOfOnlyEdit(item), let newText = readSmallFile(path), newText != oldText else {
+            return nil
+        }
+        let fileName = (path as NSString).lastPathComponent
+        return EditSummary.describe(fileName: fileName, oldText: oldText, newText: newText)
+    }
+
+    /// The full path of the file, when this is an edit of one file that was already there. Otherwise nil.
+    private static func pathOfOnlyEdit(_ item: [String: Any]) -> String? {
+        let changes = item["changes"] as? [[String: Any]] ?? []
+        guard item["type"] as? String == "file_change", changes.count == 1,
+              changes[0]["kind"] as? String == "update",
+              let path = changes[0]["path"] as? String, path.hasPrefix("/") else {
+            return nil
+        }
+        return path
+    }
+
+    /// Nil for a file that is not text, or so large that reading it would hold up the conversation.
+    private static func readSmallFile(_ path: String) -> String? {
+        let maxBytes = 1_000_000
+        let attributes = try? FileManager.default.attributesOfItem(atPath: path)
+        guard let size = attributes?[.size] as? Int, size <= maxBytes else {
+            return nil
+        }
+        return try? String(contentsOfFile: path, encoding: .utf8)
+    }
+
+    /// Such as "Created a.go" or "Edited b.go and c.go".
+    private static func describeFileChanges(_ changes: [[String: Any]]) -> String {
+        var names: [String] = []
+        var kinds: Set<String> = []
+        for change in changes {
+            if let path = change["path"] as? String {
+                names.append((path as NSString).lastPathComponent)
+                kinds.insert(change["kind"] as? String ?? "update")
+            }
+        }
+        var action = "Edited"
+        if kinds == ["add"] {
+            action = "Created"
+        } else if kinds == ["delete"] {
+            action = "Deleted"
+        }
+        return "\(action) \(EditSummary.join(names))"
     }
 
     private static func readTool(_ item: [String: Any], id: String) -> ToolUse? {
         switch item["type"] as? String {
         case "command_execution":
             let command = withoutShell(item["command"] as? String ?? "")
-            return ToolUse(id: id, kind: .command, title: "Ran \(shorten(command, to: 70))", details: command)
+            return ToolUse(id: id, kind: .command, title: CommandSummary.describe(command), details: command)
         case "file_change":
             let changes = item["changes"] as? [[String: Any]] ?? []
-            var names: [String] = []
-            for change in changes {
-                if let path = change["path"] as? String {
-                    names.append(URL(fileURLWithPath: path).lastPathComponent)
-                }
-            }
-            return ToolUse(id: id, kind: .edit, title: "Edited \(names.joined(separator: ", "))")
+            return ToolUse(id: id, kind: .edit, title: describeFileChanges(changes))
         case "web_search":
             return ToolUse(id: id, kind: .search, title: "Searched the web")
         default:

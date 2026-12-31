@@ -32,7 +32,7 @@ struct MessageWithActions<Message: View>: View {
             }
             // Lines up the picture in the button with the text, not the edge of the button.
             .padding(.leading, isUserMessage ? 0 : -8)
-            .frame(height: Layout.messageSpacing)
+            .frame(height: Layout.messageActionsHeight)
             .opacity(areActionsShown ? 1 : 0)
             .allowsHitTesting(areActionsShown)
             .animation(.easeOut(duration: 0.12), value: areActionsShown)
@@ -40,7 +40,8 @@ struct MessageWithActions<Message: View>: View {
         .frame(maxWidth: .infinity, alignment: isUserMessage ? .trailing : .leading)
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
-        // The buttons use the empty space above the next message, so nothing moves when they appear.
+        // The buttons take the place of the usual space above the next message. It is there even
+        // while they are hidden, so nothing moves when they appear.
         .padding(.bottom, -Layout.messageSpacing)
     }
 

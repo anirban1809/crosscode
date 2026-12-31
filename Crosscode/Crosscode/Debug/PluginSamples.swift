@@ -9,11 +9,14 @@ enum PluginSamples {
         let storage = Storage(
             folder: FileManager.default.temporaryDirectory.appendingPathComponent("crosscode-samples/\(UUID().uuidString)"))
         do {
-            let releaseNotes = try makePackage(releaseNotesManifest, script: releaseNotesScript, storage: storage)
+            let releaseNotes = try makePackage(releaseNotesManifest, script: releaseNotesScript, readme: releaseNotesReadme, storage: storage)
             let branches = try makePackage(branchesManifest, script: branchesScript, storage: storage)
             let bugReport = try makePackage(bugReportManifest, instructions: bugReportInstructions, storage: storage)
-            let toInstall = scene == .plugins || scene == .plugin || scene == .chatPlugin || scene == .pluginPanel
-            if toInstall {
+            let scenesWithInstalledPlugins: [SampleData.Scene] = [
+                .plugins, .plugin, .chatPlugin, .pluginPanel, .pluginMentions, .pluginInChat, .pluginFormInChat,
+                .pluginInfo, .pluginVersions
+            ]
+            if scenesWithInstalledPlugins.contains(scene) {
                 for package in [releaseNotes, branches, bugReport] {
                     try storage.install(package)
                 }
@@ -51,17 +54,45 @@ enum PluginSamples {
                 model.page = .session(session.id)
             }
             model.openPlugin("release-notes")
+        case .pluginMentions:
+            // The list opens when the message changes, so Screenshot.swift types the "@".
+            _ = openChat(in: model)
+        case .pluginInChat:
+            use("@release-notes only what changed for users", in: model)
+        case .pluginFormInChat:
+            use("@bug-report", in: model)
+        case .pluginInfo:
+            model.openPluginInfo("release-notes")
+            model.plugins.versions = versions
+        case .pluginVersions:
+            model.openPluginInfo("release-notes")
+            model.plugins.versions = versions
+            model.plugins.infoPart = .versions
         default:
             model.openPluginDraft(draft.id)
         }
     }
 
+    private static func openChat(in model: AppModel) -> ChatSession? {
+        guard let session = model.library.sessions.first(where: { $0.title == "Upgrade to Go 1.26" }) else {
+            return nil
+        }
+        model.page = .session(session.id)
+        return session
+    }
+
+    private static func use(_ message: String, in model: AppModel) {
+        if let session = openChat(in: model), let mention = model.pluginMention(in: message) {
+            model.openInChat(mention, sessionID: session.id)
+        }
+    }
+
     private static func makePackage(
-        _ manifest: String, script: String = "", instructions: String = "", storage: Storage
+        _ manifest: String, script: String = "", instructions: String = "", readme: String = "", storage: Storage
     ) throws -> PluginPackage {
         let folder = storage.folder.appendingPathComponent("source-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let files = ["plugin.json": manifest, "main.js": script, "instructions.md": instructions]
+        let files = ["plugin.json": manifest, "main.js": script, "instructions.md": instructions, "README.md": readme]
         for (name, text) in files where !text.isEmpty {
             try text.write(to: folder.appendingPathComponent(name), atomically: true, encoding: .utf8)
         }
@@ -79,8 +110,8 @@ enum PluginSamples {
             ChatItem(.user("Make a plugin that writes release notes from my commits. I want to choose if they are for users or for developers.")),
             ChatItem(.tools([
                 ToolUse(id: "1", kind: .read, title: "Read PLUGIN_GUIDE.md", status: .done),
-                ToolUse(id: "2", kind: .edit, title: "Edited plugin.json", status: .done),
-                ToolUse(id: "3", kind: .edit, title: "Edited main.js", status: .done)
+                ToolUse(id: "2", kind: .edit, title: "Wrote plugin.json, 9 lines", status: .done),
+                ToolUse(id: "3", kind: .edit, title: "Wrote main.js, 84 lines", status: .done)
             ])),
             ChatItem(.agent("The plugin is ready to try. Choose a version and who the notes are for, then press **Write notes**."))
         ]
@@ -91,10 +122,38 @@ enum PluginSamples {
 
     private static let releaseNotesManifest = """
         {"version": 1, "id": "release-notes", "name": "Release notes", "icon": "doc.text", "kind": "ui",
+         "pluginVersion": "1.2.0", "homepage": "https://example.com/release-notes", "license": "MIT",
+         "author": {"name": "Mira Lang", "email": "mira@example.com", "website": "https://example.com"},
          "opensIn": "panel", "description": "Writes release notes from the commits since the last version",
          "permissions": {"agent": true, "commands": {
            "versions": ["git", "tag", "--sort=-creatordate"], "changes": ["git", "log", "--oneline", "{version}..HEAD"]}}}
         """
+
+    private static let releaseNotesReadme = """
+        Turns the commits since your last version into notes that people can read.
+
+        ## How to use it
+
+        1. Choose the version to start from. The newest one is already chosen.
+        2. Choose who the notes are for. **Users** get plain sentences, and **Developers** also see what changed in the code.
+        3. Press **Write notes**, and then **Put in message box** to go on with them in the chat.
+
+        ## Good to know
+
+        - It needs versions that are marked with a git tag, such as `v2.4.0`.
+        - Each time you write notes, your agent reads the commits. That counts toward your usage.
+        """
+
+    private static var versions: [PluginVersion] {
+        let day: TimeInterval = 24 * 60 * 60
+        return [
+            PluginVersion(
+                id: "3", number: "1.2.0", note: "Notes can go straight into the message box", date: Date(timeIntervalSinceNow: -2 * day)),
+            PluginVersion(
+                id: "2", number: "1.1.0", note: "Choose between users and developers", date: Date(timeIntervalSinceNow: -9 * day)),
+            PluginVersion(id: "1", number: "1.0.0", note: "First version", date: Date(timeIntervalSinceNow: -23 * day))
+        ]
+    }
 
     private static let releaseNotesScript = """
         plugin({

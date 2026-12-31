@@ -22,6 +22,8 @@ struct Composer: View {
     var opensListsAbove = true
     var onChooseAgent: (AgentChoice) -> Void
     var onSend: () -> Void
+    /// Shows a plugin in the chat. Nil where there is no chat for it.
+    var onOpenPlugin: ((PluginMention) -> Void)?
     var onStop: () -> Void = {}
     var onDetachCode: () -> Void = {}
     var onDetachText: () -> Void = {}
@@ -123,6 +125,11 @@ struct Composer: View {
         items += model.pluginSuggestions(for: message).map { plugin in
             MenuItem(title: plugin.typedText, details: plugin.description) { open(plugin) }
         }
+        if onOpenPlugin != nil {
+            items += model.mentionSuggestions(for: message).map { plugin in
+                MenuItem(title: plugin.mentionText, details: plugin.description) { mention(plugin) }
+            }
+        }
         if let agent {
             let skills = SkillUse.suggestions(for: message, from: model.usableSkills(for: agent.harness))
             items += skills.map { skill in
@@ -156,6 +163,24 @@ struct Composer: View {
     private func startMessage(with skill: Skill) {
         message = skill.typedText + " "
         startTyping()
+    }
+
+    /// The user can still say what the plugin is for. Once the whole name is there, Return uses it right away.
+    private func mention(_ plugin: PluginManifest) {
+        if message.lowercased() == plugin.mentionText {
+            send()
+            return
+        }
+        message = plugin.mentionText + " "
+        startTyping()
+    }
+
+    /// The plugin to show in the chat for this message. Nil when the message is for the agent.
+    private var pluginToShow: PluginMention? {
+        guard onOpenPlugin != nil, let mention = model.pluginMention(in: message), mention.opensInChat else {
+            return nil
+        }
+        return mention
     }
 
     private func open(_ plugin: PluginManifest) {
@@ -329,7 +354,7 @@ struct Composer: View {
             // Crosscode does this itself, so it does not matter what the agent is doing.
             return true
         }
-        if model.plugin(typedAs: message) != nil {
+        if model.plugin(typedAs: message) != nil || pluginToShow != nil {
             return true
         }
         let hasText = !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -343,6 +368,10 @@ struct Composer: View {
         } else if let plugin = model.plugin(typedAs: message) {
             closeCommandList()
             open(plugin)
+        } else if let mention = pluginToShow {
+            closeCommandList()
+            message = ""
+            onOpenPlugin?(mention)
         } else if isReady {
             onSend()
         }

@@ -24,8 +24,8 @@ final class PluginScript {
 
     func handle(_ request: PluginRequest) {
         switch request.content {
-        case .start(let script):
-            load(script)
+        case .start(let script, let userRequest):
+            load(script, userRequest: userRequest)
         case .act(let name, let argument):
             use("act", [name, json(argument)])
         case .change(let name, let value, let action):
@@ -38,7 +38,7 @@ final class PluginScript {
         send(.handled(id: request.id))
     }
 
-    private func load(_ script: String) {
+    private func load(_ script: String, userRequest: String) {
         let sendCall: @convention(block) (Int, String, String) -> Void = { [weak self] id, name, arguments in
             self?.sendCall(id: id, name: name, arguments: arguments)
         }
@@ -55,7 +55,7 @@ final class PluginScript {
             return
         }
         controls = loadedControls
-        use("open", [])
+        use("open", [userRequest])
         if hasFailed {
             // Without a definition there is nothing to show.
             controls = nil

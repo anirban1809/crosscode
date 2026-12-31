@@ -13,6 +13,7 @@ final class ACPConversation: @unchecked Sendable {
         case chooseModel
         case chooseEffort
         case chooseMode
+        case changeSetting(ACPSetting)
         case sendMessage([[String: Any]])
     }
 
@@ -70,10 +71,14 @@ final class ACPConversation: @unchecked Sendable {
     /// The settings that the agent offers, such as its models. They can change with the model.
     private var settings: [[String: Any]] = []
     private var offersModes = false
+    private var isWaitingForModels = false
+    private var hasWaitedForModels = false
     /// Nil when no message is open. Empty when the agent does not number its messages.
     private var openMessageID: String?
     private var openMessage = ""
     private var toolCalls: [String: ACPToolCall] = [:]
+    /// What the conversation says about each tool, by the id of the tool.
+    private var shownTitles: [String: String] = [:]
     private var toolStages: [String: ToolStage] = [:]
     /// True when there is a plan, or when the agent tried to start with the work.
     private var isReadyToStart = false
@@ -94,7 +99,9 @@ final class ACPConversation: @unchecked Sendable {
         self.onEvent = onEvent
         let message = try Self.makeMessage(turn, instruction: rules.instruction(for: mode), agentName: rules.agentName)
         // The model comes before the effort, because each model has its own levels.
-        nextSteps = [.signIn, .openSession, .chooseModel, .chooseEffort, .chooseMode, .sendMessage(message)]
+        nextSteps = [.signIn, .openSession, .chooseModel, .chooseEffort]
+        nextSteps += makeModeSteps()
+        nextSteps.append(.sendMessage(message))
     }
 
     /// Starts the program, and returns when the reply is complete.
@@ -131,10 +138,23 @@ final class ACPConversation: @unchecked Sendable {
         return lock.withLock { makeLine(for: request) }
     }
 
+    /// What to change when the mode changes.
+    private func makeModeSteps() -> [Step] {
+        var steps = [Step.chooseMode]
+        for setting in rules.settings(for: mode, canEditFiles: turn.canEditFiles) {
+            steps.append(.changeSetting(setting))
+        }
+        return steps
+    }
+
     /// Goes to the next step that needs a request.
     private func continueWithNextStep() {
         while !nextSteps.isEmpty {
             currentStep = nextSteps.removeFirst()
+            if case .chooseModel = currentStep, shouldWaitForModels {
+                waitForModels()
+                return
+            }
             do {
                 if let request = try makeRequest(for: currentStep) {
                     input.send(makeLine(for: request))
@@ -144,6 +164,32 @@ final class ACPConversation: @unchecked Sendable {
                 stop(because: error.localizedDescription)
                 return
             }
+        }
+    }
+
+    private var shouldWaitForModels: Bool {
+        let hasChoice = turn.modelID != nil || turn.effort != nil
+        return hasChoice && !hasWaitedForModels && !rules.hasLoadedModels(settings)
+    }
+
+    /// `readUpdate` goes on when the models arrive.
+    private func waitForModels() {
+        isWaitingForModels = true
+        DispatchQueue.global().asyncAfter(deadline: .now() + rules.secondsToWaitForModels) { [weak self] in
+            self?.stopWaitingForModels()
+        }
+    }
+
+    /// Goes on with the model, also when the time is up. Without a setting for it, that step then stops the work.
+    private func stopWaitingForModels() {
+        lock.withLock {
+            if !isWaitingForModels {
+                return
+            }
+            isWaitingForModels = false
+            hasWaitedForModels = true
+            nextSteps.insert(.chooseModel, at: 0)
+            continueWithNextStep()
         }
     }
 
@@ -173,6 +219,10 @@ final class ACPConversation: @unchecked Sendable {
             return makeSettingRequest(settingID, value: effort.id)
         case .chooseMode:
             return try makeModeRequest()
+        case .changeSetting(let setting):
+            let isOffered = settings.contains { $0["id"] as? String == setting.id }
+            // Another version of the agent may not have this setting.
+            return isOffered ? makeSettingRequest(setting.id, value: setting.value) : nil
         case .sendMessage(let message):
             return Request(method: "session/prompt", parameters: ["prompt": message])
         }
@@ -207,6 +257,9 @@ final class ACPConversation: @unchecked Sendable {
         }
         // Another model could cost more, so do not go on without the right one.
         guard let settingID = settingID(for: "model") else {
+            if hasWaitedForModels {
+                throw CrosscodeError("it could not load its models. Check your internet connection, then try again")
+            }
             throw CrosscodeError("it does not let Crosscode choose the model")
         }
         return makeSettingRequest(settingID, value: modelID)
@@ -351,6 +404,12 @@ final class ACPConversation: @unchecked Sendable {
             abilities = result["agentCapabilities"] as? [String: Any] ?? [:]
             let methods = result["authMethods"] as? [[String: Any]] ?? []
             signInMethods = methods.compactMap { $0["id"] as? String }
+            if let method = rules.signInMethodWhenSignedOut, signInMethods.contains(method) {
+                // The next requests would fail too, but not always with an error about signing in.
+                builder.harnessToSignIn = rules.harnessToSignIn
+                stop(because: "nobody is signed in")
+                return
+            }
         case .openSession:
             // The id is only in the answer when the conversation is new.
             guard let sessionID = result["sessionId"] as? String ?? turn.sessionID else {
@@ -359,7 +418,7 @@ final class ACPConversation: @unchecked Sendable {
             }
             builder.sessionID = sessionID
             offersModes = result["modes"] is [String: Any]
-        case .signIn, .chooseModel, .chooseEffort, .chooseMode:
+        case .signIn, .chooseModel, .chooseEffort, .chooseMode, .changeSetting:
             break
         case .sendMessage:
             finishTurn(stopReason: result["stopReason"] as? String ?? "end_turn")
@@ -369,7 +428,12 @@ final class ACPConversation: @unchecked Sendable {
     }
 
     private func readSettings(_ message: [String: Any]) {
-        if let newSettings = message["configOptions"] as? [[String: Any]] {
+        guard let newSettings = message["configOptions"] as? [[String: Any]] else {
+            return
+        }
+        // The answer that opens a conversation can be older than an update that arrived before it.
+        let losesModels = rules.hasLoadedModels(settings) && !rules.hasLoadedModels(newSettings)
+        if !losesModels {
             settings = newSettings
         }
     }
@@ -377,7 +441,7 @@ final class ACPConversation: @unchecked Sendable {
     /// The agent has nothing more to say. Finds out if that is the end, or if there is more to do.
     private func finishTurn(stopReason: String) {
         finishMessage()
-        // Crosscode never stops a turn itself, so this only happens after it refused something.
+        // Crosscode only stops a turn when there is a plan. Otherwise, this happens after it refused something.
         let stoppedBecauseOfRefusal = stopReason == Self.stoppedReason && (stoppedAfterRefusal || isReadyToStart)
         if stopReason != "end_turn" && !stoppedBecauseOfRefusal {
             stop(because: "it could not finish its answer (\(stopReason))")
@@ -406,11 +470,15 @@ final class ACPConversation: @unchecked Sendable {
 
     private func readUpdate(_ parameters: [String: Any]) {
         // Helpers that the agent starts have their own conversation. Only show the main one.
-        guard parameters["sessionId"] as? String == builder.sessionID,
-              let update = parameters["update"] as? [String: Any] else {
+        // Until the conversation is open, its id is not known yet, and there are no helpers.
+        let isMainConversation = builder.sessionID == nil || parameters["sessionId"] as? String == builder.sessionID
+        guard isMainConversation, let update = parameters["update"] as? [String: Any] else {
             return
         }
         readSettings(update)
+        if isWaitingForModels && rules.hasLoadedModels(settings) {
+            stopWaitingForModels()
+        }
         // Before Crosscode sends its message, the agent can only repeat what the user has already seen.
         guard case .sendMessage = currentStep else {
             return
@@ -486,7 +554,11 @@ final class ACPConversation: @unchecked Sendable {
                 finishMessage()
             }
             let output = String(toolCall.output.prefix(Self.maxOutputCharacters))
-            onEvent(.toolFinished(id: toolCall.id, output: output, failed: toolCall.hasFailed))
+            // Some agents only send the changed text when the edit is done.
+            let title = Self.describe(toolCall, rules: rules).title
+            let hasNewTitle = toolCall.kind == "edit" && title != shownTitles[toolCall.id]
+            onEvent(.toolFinished(
+                id: toolCall.id, output: output, failed: toolCall.hasFailed, newTitle: hasNewTitle ? title : nil))
         }
     }
 
@@ -516,10 +588,20 @@ final class ACPConversation: @unchecked Sendable {
             toolStages[toolCall.id] = .hidden
             isReadyToStart = true
             onEvent(.textFinished(plan))
+            if rules.startsWithoutAskingAboutPlan {
+                stopTurn()
+            }
             return
         }
         toolStages[toolCall.id] = .shown
-        onEvent(.toolStarted(Self.describe(toolCall, rules: rules)))
+        let tool = Self.describe(toolCall, rules: rules)
+        shownTitles[toolCall.id] = tool.title
+        onEvent(.toolStarted(tool))
+    }
+
+    /// Asks the agent to stop with what it does. It then ends its turn, and the conversation can go on.
+    private func stopTurn() {
+        input.send(makeLine(["method": "session/cancel", "params": ["sessionId": builder.sessionID ?? ""]]))
     }
 
     /// The agent has written its plan. It gets no answer here, so its turn ends. Crosscode then asks the user.
@@ -538,16 +620,27 @@ final class ACPConversation: @unchecked Sendable {
         case "read" where !toolCall.filePath.isEmpty:
             return ToolUse(id: id, kind: .read, title: "Read \(toolCall.fileName)")
         case "edit" where !toolCall.filePath.isEmpty:
-            return ToolUse(id: id, kind: .edit, title: "Edited \(toolCall.fileName)")
+            return ToolUse(id: id, kind: .edit, title: describeEdit(toolCall, rules: rules))
         case "execute":
-            let command = toolCall.input[rules.commandField] as? String ?? title
-            let summary = toolCall.input[rules.summaryField] as? String ?? command
-            return ToolUse(id: id, kind: .command, title: shorten(summary), details: command)
+            let summary = toolCall.input[rules.summaryField] as? String
+            guard let command = toolCall.input[rules.commandField] as? String else {
+                return ToolUse(id: id, kind: .command, title: shorten(summary ?? title), details: title)
+            }
+            return ToolUse(
+                id: id, kind: .command, title: shorten(summary ?? CommandSummary.describe(command)), details: command)
         case "search":
             return ToolUse(id: id, kind: .search, title: shorten(title))
         default:
             return ToolUse(id: id, kind: .other, title: shorten(title))
         }
+    }
+
+    private static func describeEdit(_ toolCall: ACPToolCall, rules: ACPRules) -> String {
+        guard let change = rules.readFileChange(toolCall) else {
+            return "Edited \(toolCall.fileName)"
+        }
+        return EditSummary.describe(
+            fileName: toolCall.fileName, oldText: change.oldText, newText: change.newText)
     }
 
     // MARK: Permissions
@@ -558,10 +651,22 @@ final class ACPConversation: @unchecked Sendable {
         let newFields = parameters["toolCall"] as? [String: Any] ?? [:]
         let toolCall = rememberToolCall(newFields) ?? ACPToolCall(id: "", fields: newFields)
 
-        if mode == .plan && toolCall.changesFiles {
+        // Crosscode can only show questions that the user can refuse. Agents can also ask what to do next,
+        // and then every answer allows something.
+        let canBeRefused = options.isEmpty || options.contains { option in
+            let kind = option["kind"] as? String ?? ""
+            return kind.hasPrefix("reject")
+        }
+        if !canBeRefused {
+            sendDecision(.deny, options: options, id: id)
+            return
+        }
+
+        let changesFiles = toolCall.changesFiles || rules.isAboutChangedFiles(parameters)
+        if mode == .plan && changesFiles {
             isReadyToStart = true
         }
-        if let answer = answerWithoutAsking(about: toolCall) {
+        if let answer = answerWithoutAsking(about: toolCall, changesFiles: changesFiles) {
             sendDecision(answer, options: options, id: id)
             return
         }
@@ -581,11 +686,11 @@ final class ACPConversation: @unchecked Sendable {
     }
 
     /// The answer that the user has already given by choosing a mode. Nil when only the user can decide.
-    private func answerWithoutAsking(about toolCall: ACPToolCall) -> PermissionAnswer? {
+    private func answerWithoutAsking(about toolCall: ACPToolCall, changesFiles: Bool) -> PermissionAnswer? {
         if mode == .dontAsk {
             return .deny
         }
-        if toolCall.changesFiles && (!turn.canEditFiles || mode == .plan) {
+        if changesFiles && (!turn.canEditFiles || mode == .plan) {
             return .deny
         }
         if rules.hasModesForFewerQuestions {
@@ -630,7 +735,7 @@ final class ACPConversation: @unchecked Sendable {
                 }
                 // The user has agreed to the whole plan, so do not ask again for each edit.
                 mode = .acceptEdits
-                nextSteps = [.chooseMode, .sendMessage(Self.makeTextMessage(Self.requestToStart))]
+                nextSteps = makeModeSteps() + [.sendMessage(Self.makeTextMessage(Self.requestToStart))]
                 continueWithNextStep()
             }
         }
@@ -646,8 +751,7 @@ final class ACPConversation: @unchecked Sendable {
             return PermissionRequest(
                 id: id, kind: .command, title: "Run this command?", note: summary, details: command)
         }
-        if toolCall.kind == "edit" && toolCall.fileChanges.count == 1 {
-            let change = toolCall.fileChanges[0]
+        if toolCall.kind == "edit", let change = rules.readFileChange(toolCall) {
             if change.oldText.isEmpty {
                 return PermissionRequest(
                     id: id, kind: .edit, title: "Write \(toolCall.fileName)?", note: toolCall.filePath,

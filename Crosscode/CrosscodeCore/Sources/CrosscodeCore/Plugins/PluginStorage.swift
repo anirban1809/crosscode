@@ -8,6 +8,9 @@ public struct PluginPackage: Equatable, Sendable {
     static let manifestFile = "plugin.json"
     static let scriptFile = "main.js"
     static let instructionsFile = "instructions.md"
+    static let readmeFile = "README.md"
+    /// A plugin never has all of these. It has a script or instructions, but not both.
+    public static let allFiles = [manifestFile, readmeFile, scriptFile, instructionsFile]
     private static let maxFileBytes = 1_000_000
 
     public var manifest: PluginManifest
@@ -15,6 +18,8 @@ public struct PluginPackage: Equatable, Sendable {
     public var script: String
     /// What the agent of a chat plugin is told. Empty for a UI plugin.
     public var instructions: String
+    /// Tells the user about the plugin. Empty when there is no README.md.
+    public var readme: String
     private var manifestText: String
 
     public static func hasManifest(in folder: URL) -> Bool {
@@ -22,20 +27,39 @@ public struct PluginPackage: Equatable, Sendable {
     }
 
     public static func read(_ folder: URL) throws -> PluginPackage {
-        let manifestText = try readText(manifestFile, in: folder)
-        let manifest = try PluginManifest.read(Data(manifestText.utf8))
-        var package = PluginPackage(manifest: manifest, script: "", instructions: "", manifestText: manifestText)
-        switch manifest.kind {
-        case .ui: package.script = try readText(scriptFile, in: folder)
-        case .chat: package.instructions = try readText(instructionsFile, in: folder)
+        return try read { name in try readText(name, in: folder) }
+    }
+
+    /// Reads a plugin from the texts of its files, by their names.
+    static func read(_ files: [String: String]) throws -> PluginPackage {
+        return try read { name in files[name] }
+    }
+
+    /// `readText` gives the text of the file with that name, or nil when there is no such file.
+    private static func read(_ readText: (String) throws -> String?) throws -> PluginPackage {
+        func readNeededText(_ name: String) throws -> String {
+            guard let text = try readText(name) else {
+                throw CrosscodeError("The file \(name) is missing.")
+            }
+            return text
         }
+
+        let manifestText = try readNeededText(manifestFile)
+        let manifest = try PluginManifest.read(Data(manifestText.utf8))
+        var package = PluginPackage(
+            manifest: manifest, script: "", instructions: "", readme: "", manifestText: manifestText)
+        switch manifest.kind {
+        case .ui: package.script = try readNeededText(scriptFile)
+        case .chat: package.instructions = try readNeededText(instructionsFile)
+        }
+        package.readme = try readText(readmeFile) ?? ""
         return package
     }
 
-    private static func readText(_ name: String, in folder: URL) throws -> String {
+    private static func readText(_ name: String, in folder: URL) throws -> String? {
         let file = folder.appendingPathComponent(name)
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: file.path) else {
-            throw CrosscodeError("The file \(name) is missing.")
+            return nil
         }
         // A link could point at any other file on this Mac.
         if attributes[.type] as? FileAttributeType != .typeRegular {
@@ -53,6 +77,9 @@ public struct PluginPackage: Equatable, Sendable {
         switch manifest.kind {
         case .ui: try write(script, to: PluginPackage.scriptFile, in: folder)
         case .chat: try write(instructions, to: PluginPackage.instructionsFile, in: folder)
+        }
+        if !readme.isEmpty {
+            try write(readme, to: PluginPackage.readmeFile, in: folder)
         }
     }
 
@@ -134,6 +161,7 @@ extension Storage {
     }
 
     /// Takes the place of an earlier version with the same id. The data of the plugin stays.
+    /// The app uses `installVersion`, which also keeps the version.
     public func install(_ package: PluginPackage) throws {
         let id = package.manifest.id
         var approvals = try readApprovalsForChange()
@@ -155,6 +183,7 @@ extension Storage {
         approvals[id] = nil
         try saveApprovals(approvals)
         try PluginData(id: id, storage: self).remove()
+        try PluginHistory(pluginID: id, storage: self).remove()
     }
 
     private func readApprovals() -> [String: PluginPermissions] {
@@ -187,12 +216,24 @@ extension Storage {
         let id = UUID()
         let draftFolder = pluginDraftsFolder.appendingPathComponent(id.uuidString.lowercased())
         try FileManager.default.createDirectory(at: draftFolder, withIntermediateDirectories: true)
-        try PluginGuide.text.write(
-            to: draftFolder.appendingPathComponent(Storage.guideFile), atomically: true, encoding: .utf8)
+        try writeGuide(to: draftFolder)
         try package?.write(to: draftFolder)
         let project = Project(
             name: "Plugin", folder: draftFolder.path, usesGit: false, environments: [])
         return PluginDraft(id: id, project: project, sessionID: sessionID, previewProjectID: previewProjectID)
+    }
+
+    /// Gives the draft the guide of this version of Crosscode. An older one misses what plugins can do now.
+    public func updateGuide(of draft: PluginDraft) throws {
+        let guide = draft.folder.appendingPathComponent(Storage.guideFile)
+        if try String(contentsOf: guide, encoding: .utf8) != PluginGuide.text {
+            try writeGuide(to: draft.folder)
+        }
+    }
+
+    private func writeGuide(to folder: URL) throws {
+        try PluginGuide.text.write(
+            to: folder.appendingPathComponent(Storage.guideFile), atomically: true, encoding: .utf8)
     }
 
     public func removePluginDraft(_ draft: PluginDraft) throws {

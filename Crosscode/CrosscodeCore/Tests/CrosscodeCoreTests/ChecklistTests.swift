@@ -3,7 +3,7 @@ import Testing
 @testable import CrosscodeCore
 
 /// The lines below are shortened copies of what Claude Code 2.1.358 and Codex 0.144.3 printed.
-/// The ones for ACP follow its description, because no agent that was tried sent them.
+/// The ones for ACP follow its description, because no agent with ACP could be tried.
 @Suite struct ChecklistTests {
     private func readAll(_ lines: [String], with reader: (String, ReplyBuilder, (ChatEvent) -> Void) -> Void) -> [ChatItem] {
         var items: [ChatItem] = []
@@ -72,6 +72,38 @@ import Testing
         #expect(Checklist.readCodex([]) == nil)
     }
 
+    // MARK: Lists in messages
+
+    @Test func readsListsFromMessagesOfAgentsWithoutATool() {
+        var items = [ChatItem(.user("Do it"))]
+        var isMessageOpen = false
+        let firstList = "```checklist\n- [>] One\n- [ ] Two\n```"
+        let events: [ChatEvent] = [
+            .textAdded("I'll start.\n\n```check"), .textFinished("I'll start.\n\n" + firstList),
+            .toolStarted(ToolUse(id: "1", kind: .read, title: "Read a.go")),
+            .textAdded("```checklist\n- [x] One"), .textFinished("```checklist\n- [X] One\n- [>] Two\n```"),
+            .textFinished("Going on.")
+        ]
+        for event in events {
+            items.apply(event, isMessageOpen: &isMessageOpen)
+        }
+        #expect(items.dropFirst().map { $0.content } == [
+            .agent("I'll start."), .checklist(halfDone),
+            .tools([ToolUse(id: "1", kind: .read, title: "Read a.go")]), .agent("Going on.")
+        ])
+    }
+
+    @Test func hidesAListThatIsStillBeingWritten() {
+        #expect(ChecklistText("Hello.\n```checklist\n- [x] One\n- [").otherText == "Hello.")
+    }
+
+    /// The user can ask for a list like this, and then it belongs in the answer.
+    @Test func leavesOrdinaryListsInTheText() {
+        let answer = "Before a release:\n- [ ] Run the tests\n\n```\n- [x] Example\n```\n"
+        #expect(ChecklistText(answer).otherText == answer)
+        #expect(ChecklistText(answer).checklist == nil)
+    }
+
     // MARK: In the chat
 
     @Test func eachMessageHasItsOwnList() {
@@ -106,7 +138,8 @@ import Testing
         #expect(arguments.contains("--append-system-prompt"))
         #expect(arguments.last?.contains("TodoWrite") == true)
         #expect(ClaudeCodeAgent.chatEnvironment(for: makeTurn()) == [
-            "A": "1", "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1", "CLAUDE_CODE_ENABLE_TASKS": "0"
+            "A": "1", "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1", "CLAUDE_CODE_ENABLE_TASKS": "0",
+            "CLAUDE_CODE_UPFRONT_TOOLS": "TodoWrite"
         ])
 
         let plainTurn = makeTurn(shouldKeepChecklist: false)
@@ -115,10 +148,12 @@ import Testing
     }
 
     /// A skill only starts when its name is at the very start of the message.
-    @Test func otherAgentsGetTheRequestOnceAfterTheMessage() {
-        let firstMessage = CodexAgent.makeMessage(for: makeTurn())
-        #expect(firstMessage.hasPrefix("/fix it\n\n") && firstMessage.contains("checklist"))
-        #expect(CodexAgent.makeMessage(for: makeTurn(sessionID: "s")) == "/fix it")
+    @Test(arguments: [nil, "s"])
+    func otherAgentsGetTheRequestAfterEachMessage(sessionID: String?) {
+        let message = CodexAgent.makeMessage(for: makeTurn(sessionID: sessionID))
+        #expect(message.hasPrefix("/fix it\n\n") && message.contains("todo or plan tool"))
+        // What the agent is asked to write has to be what Crosscode can read.
+        #expect(ChecklistText(message).checklist?.items.map { $0.status } == [.done, .inProgress, .waiting])
         #expect(CodexAgent.makeMessage(for: makeTurn(shouldKeepChecklist: false)) == "/fix it")
     }
 }

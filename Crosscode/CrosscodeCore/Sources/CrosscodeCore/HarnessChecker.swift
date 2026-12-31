@@ -38,6 +38,8 @@ public enum HarnessChecker {
             return await checkGrok(program: program)
         case .museCode:
             return await checkMuse(program: program)
+        case .kiro:
+            return await checkKiro(program: program)
         case .openRouter:
             return await checkOpenRouter()
         }
@@ -351,6 +353,61 @@ public enum HarnessChecker {
                 id: id, name: id, shortName: id, details: "", isDefault: models.isEmpty, isOlder: false))
         }
         return models
+    }
+
+    // MARK: Kiro
+
+    private static func checkKiro(program: String) async -> HarnessInfo {
+        do {
+            let output = try await readOutput(
+                of: program, arguments: ["chat", "--list-models", "--format", "json"])
+            let models = readKiroModels(output)
+            if models.isEmpty {
+                return await explainMissingModels(of: .kiro, program: program)
+            }
+            return HarnessInfo(kind: .kiro, status: .ready, models: models)
+        } catch {
+            return HarnessInfo(kind: .kiro, status: .unavailable(error.localizedDescription))
+        }
+    }
+
+    static func readKiroModels(_ output: String) -> [AgentModel] {
+        let answer = readJSONObject(output)
+        let entries = answer?["models"] as? [[String: Any]] ?? []
+        let defaultID = answer?["default_model"] as? String
+
+        var models: [AgentModel] = []
+        for entry in entries {
+            guard let id = entry["model_id"] as? String else {
+                continue
+            }
+            let name = entry["model_name"] as? String ?? id
+            var details = entry["description"] as? String ?? ""
+            if let price = entry["rate_multiplier"] as? Double {
+                // Some models use up the credits of the plan much faster than others.
+                let priceText = "\(price.formatted())x credits"
+                details = details.isEmpty ? priceText : details + " \u{00B7} " + priceText
+            }
+            models.append(AgentModel(
+                id: id, name: name, shortName: name, details: details, isDefault: id == defaultID, isOlder: false,
+                effortLevels: readKiroEffortLevels(entry)))
+        }
+        return models
+    }
+
+    /// Kiro describes what else a model accepts as a JSON Schema. Each company has its own name for the effort.
+    private static func readKiroEffortLevels(_ entry: [String: Any]) -> [EffortLevel] {
+        let schema = entry["additional_fields"] as? [String: Any]
+        let fields = schema?["properties"] as? [String: Any]
+        for groupName in ["output_config", "reasoning"] {
+            let group = fields?[groupName] as? [String: Any]
+            let groupFields = group?["properties"] as? [String: Any]
+            let effort = groupFields?["effort"] as? [String: Any]
+            if let names = effort?["enum"] as? [String] {
+                return EffortLevel.sort(names.map { EffortLevel($0) })
+            }
+        }
+        return []
     }
 
     /// Everything a program prints, or what it printed until the time was up.

@@ -102,6 +102,9 @@ public struct SkillStorage: Sendable {
         case .museCode:
             personalPaths = [".config/muse/skills", ".agents/skills", ".claude/skills", ".codex/skills"]
             projectPaths = [".agents/skills", ".claude/skills", ".codex/skills"]
+        case .kiro:
+            personalPaths = [".kiro/skills", ".agents/skills"]
+            projectPaths = personalPaths
         }
         return (personalPaths, projectPaths)
     }

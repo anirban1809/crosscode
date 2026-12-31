@@ -86,6 +86,8 @@ public enum AgentFactory {
             return ACPAgent(program: GrokRules())
         case .museCode:
             return ACPAgent(program: MuseRules())
+        case .kiro:
+            return ACPAgent(program: KiroRules())
         case .openRouter:
             return OpenRouterAgent()
         }
@@ -102,7 +104,13 @@ final class ReplyBuilder: @unchecked Sendable {
     private var storedContextUsage: ContextUsage?
     private var storedProblem: String?
     private var storedHarnessToSignIn: HarnessKind?
+    private var storedTextBeforeEdit: [String: String] = [:]
 
+    /// The text of files that Codex is editing now, by the id of the edit.
+    var textBeforeEdit: [String: String] {
+        get { lock.withLock { storedTextBeforeEdit } }
+        set { lock.withLock { storedTextBeforeEdit = newValue } }
+    }
     var answer: Data? {
         get { lock.withLock { storedAnswer } }
         set { lock.withLock { storedAnswer = newValue } }

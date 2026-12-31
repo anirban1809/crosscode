@@ -12,7 +12,7 @@ enum SessionStatus: CaseIterable {
             self = .working
             return
         }
-        if session.items.last?.isProblem == true {
+        if session.items.latestMessage?.isProblem == true {
             self = .stopped
             return
         }
@@ -38,7 +38,7 @@ extension ChatSession {
         if let activity {
             return activity
         }
-        if items.last?.isProblem == true {
+        if items.latestMessage?.isProblem == true {
             return "Stopped with a problem"
         }
         if mode == .steps, let plan = activePlan, let stepIndex = plan.currentStepIndex {
@@ -52,7 +52,7 @@ extension ChatSession {
         if hasChanges {
             return "Changes to review"
         }
-        switch items.last?.content {
+        switch items.latestMessage?.content {
         case .notice(let text):
             // The other states have no full stop, so leave it out here too.
             return text.hasSuffix(".") ? String(text.dropLast()) : text
