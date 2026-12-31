@@ -87,7 +87,6 @@ internal sealed class MessageSplitter
 public sealed class LanguageServer(
     LanguageServerKind kind, LanguageServerKindCommand command, string program, string rootFolder)
 {
-    private const int ReadSizeBytes = 65_536;
     /// <summary>
     /// The errors of a server arrive separately from its messages, and can be a little later.
     /// There is a limit, because a program that the server started can keep its error output open.
@@ -635,25 +634,19 @@ public sealed class LanguageServer(
         server.Dispose();
     }
 
-    private async Task ReadMessages(Stream output)
+    private Task ReadMessages(Stream output)
     {
         var splitter = new MessageSplitter();
-        byte[] buffer = new byte[ReadSizeBytes];
-        while (true)
+        return ProgramOutput.Read(output, data =>
         {
-            int count = await ReadQuietly(output, buffer);
-            if (count == 0)
-            {
-                return;
-            }
-            foreach (string message in splitter.Add(buffer.AsSpan(0, count)))
+            foreach (string message in splitter.Add(data))
             {
                 if (Json.ReadObject(message) is { } json)
                 {
                     Receive(json);
                 }
             }
-        }
+        });
     }
 
     private async Task ReadErrors(Stream errorOutput)
@@ -668,30 +661,8 @@ public sealed class LanguageServer(
                 }
             }
         });
-        byte[] buffer = new byte[ReadSizeBytes];
-        while (true)
-        {
-            int count = await ReadQuietly(errorOutput, buffer);
-            if (count == 0)
-            {
-                lines.Finish();
-                return;
-            }
-            lines.Add(buffer.AsSpan(0, count));
-        }
-    }
-
-    /// <summary>Zero at the end, and also when the server is gone in the middle of its output.</summary>
-    private static async Task<int> ReadQuietly(Stream stream, byte[] buffer)
-    {
-        try
-        {
-            return await stream.ReadAsync(buffer);
-        }
-        catch (Exception error) when (error is IOException or ObjectDisposedException or OperationCanceledException)
-        {
-            return 0;
-        }
+        await ProgramOutput.Read(errorOutput, lines.Add);
+        lines.Finish();
     }
 }
 

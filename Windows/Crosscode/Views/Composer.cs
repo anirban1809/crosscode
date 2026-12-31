@@ -490,8 +490,6 @@ public sealed class Composer : View
     {
         Border circle = MakeCircle(Ui.Icon("arrow.up", 16, 2));
         Button button = Buttons.Plain(circle, Send).Named("Send");
-        // The colors already show that it can't be used, so it does not get fainter as well.
-        button.Opacity = 1;
         circle.Shows(IsReady, isReady =>
         {
             button.IsEnabled = isReady;

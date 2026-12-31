@@ -175,6 +175,34 @@ public class CommandRunnerTests
         Assert.Equal(length, result.Output.Length);
     }
 
+    /// <summary>
+    /// .NET shares a few threads between all work. A program that says nothing must not keep one of them,
+    /// or everything else in the app has to wait.
+    /// </summary>
+    [Fact]
+    public async Task WaitsForOutputOnAThreadOfItsOwn()
+    {
+        using var output = new ThreadWatchingStream();
+        string text = "";
+        await ProgramOutput.Read(output, data => text += Encoding.UTF8.GetString(data));
+        Assert.Equal("hello", text);
+        Assert.False(output.WasReadOnASharedThread);
+    }
+
+    private sealed class ThreadWatchingStream() : MemoryStream("hello"u8.ToArray())
+    {
+        public bool WasReadOnASharedThread { get; private set; }
+
+        public override int Read(Span<byte> buffer)
+        {
+            if (Thread.CurrentThread.IsThreadPoolThread)
+            {
+                WasReadOnASharedThread = true;
+            }
+            return base.Read(buffer);
+        }
+    }
+
     [Fact]
     public async Task StopsWhenCancelled()
     {

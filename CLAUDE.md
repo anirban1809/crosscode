@@ -139,7 +139,7 @@ What is different from the Swift code:
 - Swift structs are `sealed record`s that never change. Lists in them are `ValueList<T>`, so that two equal records also compare as equal. Enums with values are abstract records, such as `ChatItemContent.User`.
 - Views are made once, in code, with the short names in `Controls/Ui.cs`. They don't run again as a SwiftUI `body` does: `view.Watch(...)` runs its code again when a value that it read has changed (`State/`). `Dynamic` and `ForEach` add and remove parts.
 - `App.Model` and `App.Overlays` take the place of the SwiftUI environment, and `AppSettings` that of `@AppStorage`.
-- Programs start through `CommandRunner`. `ProgramStart` takes care of `.cmd` files, which are not safe with text from the user in their arguments. Command lines from the user go through `CommandShell`.
+- Programs start through `CommandRunner`. `ProgramStart` takes care of `.cmd` files, which are not safe with text from the user in their arguments. Command lines from the user go through `CommandShell`. Read what a program prints with `ProgramOutput`: in Windows, `ReadAsync` on it keeps one of .NET's few shared threads busy, and then the whole app waits.
 - The terminal uses the console of Windows (`WindowsShellTerminal`), plugins run in Jint, the OpenRouter key is in the Credential Manager, and data is in `%LOCALAPPDATA%\Crosscode`.
 - `DeveloperTool` installs with winget, except for Python. These installers set the search path themselves, so there is no `TerminalSettings`. `VisualCpp` finds Microsoft's compiler, which is never in the search path.
 - `AppCommands` has the commands of the Mac menu bar, with their shortcuts.

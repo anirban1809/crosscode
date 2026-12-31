@@ -88,27 +88,52 @@ internal static class PathTools
         {
             return;
         }
-        // Only the link itself goes away then. The files behind it belong to someone else.
-        bool isLink = File.GetAttributes(folder).HasFlag(FileAttributes.ReparsePoint);
-        if (OperatingSystem.IsWindows() && !isLink)
+        if (OperatingSystem.IsWindows())
         {
-            var options = new EnumerationOptions
+            if (IsLink(folder))
             {
-                RecurseSubdirectories = true,
-                // Never follow a link out of the folder.
-                AttributesToSkip = FileAttributes.ReparsePoint
-            };
-            foreach (string file in Directory.EnumerateFiles(folder, "*", options))
-            {
-                FileAttributes attributes = File.GetAttributes(file);
-                if (attributes.HasFlag(FileAttributes.ReadOnly))
-                {
-                    File.SetAttributes(file, attributes & ~FileAttributes.ReadOnly);
-                }
+                // Only the link itself goes away. The files behind it belong to someone else.
+                Directory.Delete(folder);
+                return;
             }
+            PrepareForDeleting(folder);
         }
         Directory.Delete(folder, recursive: true);
     }
+
+    /// <summary>
+    /// Takes away what .NET can't delete by itself on Windows: files that are read-only, and links to
+    /// folders. For such a link, it asks for something that only administrators may do.
+    /// </summary>
+    private static void PrepareForDeleting(string folder)
+    {
+        // Without this, hidden files and folders such as ".git" would be left out.
+        var everything = new EnumerationOptions { AttributesToSkip = 0 };
+        foreach (string subfolder in Directory.GetDirectories(folder, "*", everything))
+        {
+            if (IsLink(subfolder))
+            {
+                Directory.Delete(subfolder);
+            }
+            else
+            {
+                PrepareForDeleting(subfolder);
+            }
+        }
+        foreach (string file in Directory.GetFiles(folder, "*", everything))
+        {
+            FileAttributes attributes = File.GetAttributes(file);
+            bool isReadOnly = attributes.HasFlag(FileAttributes.ReadOnly);
+            // Changing a link would change the file that it leads to.
+            bool isLinkToFile = attributes.HasFlag(FileAttributes.ReparsePoint);
+            if (isReadOnly && !isLinkToFile)
+            {
+                File.SetAttributes(file, attributes & ~FileAttributes.ReadOnly);
+            }
+        }
+    }
+
+    private static bool IsLink(string folder) => new DirectoryInfo(folder).LinkTarget is not null;
 
     /// <summary>
     /// Writes a file so that it is either the old one or the complete new one, even when

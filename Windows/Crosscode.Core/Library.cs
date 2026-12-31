@@ -601,7 +601,7 @@ public static class ProjectMaker
         await git.Run(["add", "--all"], cancellationToken: cancellationToken);
         // Separate copies are made from a commit, so there must be one.
         string message = $"Start {PathTools.LastPart(folder)}";
-        await git.Run(["commit", "--allow-empty", "--message", message], cancellationToken: cancellationToken);
+        await git.Commit(message, cancellationToken);
     }
 
     internal static Project MakeProject(string folder, bool usesGit)

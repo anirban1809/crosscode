@@ -116,7 +116,8 @@ internal sealed class PluginPreview : View
 
         // The kind decides what is shown. A new version of the plugin only changes what is different.
         Dynamic content = Dynamic.Show(() => Model.Plugins.Preview.GetType(), _ => MakeContent());
-        Border frame = Ui.Box(content, 12).Bordered().Padding(20, 20).Margin(18, 0, 18, 18);
+        Border frame = Ui.Box(content, 12).Bordered().Padding(20, 20).Margin(18, 0, 18, 18)
+            .Align(vertical: VerticalAlignment.Top);
         Child = Ui.Column(0, bar, Ui.Scroll(frame).Grows());
     }
 

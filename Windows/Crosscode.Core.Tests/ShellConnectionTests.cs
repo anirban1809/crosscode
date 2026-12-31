@@ -80,9 +80,16 @@ internal sealed class ShellRecorder
 }
 
 /// <summary>
+/// These tests wait for real programs. On a busy computer that can take too long, so they run by themselves.
+/// </summary>
+[CollectionDefinition("Shells", DisableParallelization = true)]
+public sealed class ShellTestGroup;
+
+/// <summary>
 /// These run a real shell, without settings of the user's own, so the results are the same on
 /// every computer. On Windows that is the Command Prompt, and on other systems it is sh.
 /// </summary>
+[Collection("Shells")]
 public sealed class ShellConnectionTests
 {
     private const string OnlyOnWindows = "This tests the console of Windows, so it only runs there.";
@@ -103,6 +110,12 @@ public sealed class ShellConnectionTests
             await Task.Delay(20);
         }
         return isDone();
+    }
+
+    private static string LastPart(string text)
+    {
+        const int length = 300;
+        return text.Length > length ? text[^length..] : text;
     }
 
     private static string TestFolder() => Path.GetTempPath().TrimEnd(Path.DirectorySeparatorChar);
@@ -214,9 +227,14 @@ public sealed class ShellConnectionTests
 
         Type(shell, OperatingSystem.IsWindows() ? "ping -n 60 127.0.0.1" : "sleep 60");
         Assert.True(await WaitUntil(() => shell.IsRunningProgram));
+        if (OperatingSystem.IsWindows())
+        {
+            // A program that has only begun to start does not get the message yet.
+            Assert.True(await WaitUntil(() => recorder.PlainText.Contains("TTL=")), recorder.PlainText);
+        }
         const byte controlC = 3;
         shell.Send([controlC]);
-        Assert.True(await WaitUntil(() => !shell.IsRunningProgram));
+        Assert.True(await WaitUntil(() => !shell.IsRunningProgram), recorder.PlainText);
         Assert.Null(recorder.ExitCode);
 
         shell.Stop();
@@ -238,7 +256,7 @@ public sealed class ShellConnectionTests
         {
             Type(shell, "seq 1 50000; echo finished; exit");
         }
-        Assert.True(await WaitUntil(() => recorder.ExitCode is not null));
+        Assert.True(await WaitUntil(() => recorder.ExitCode is not null), $"Last output: {LastPart(recorder.PlainText)}");
         string output = recorder.PlainText;
         Assert.Contains("finished", output);
         if (OperatingSystem.IsWindows())

@@ -163,7 +163,8 @@ public class StepEngineTests
         CheckResult? check = await StepEngine.RunCommand(
             TestCommands.PrintWithError("first", "second"), Path.GetTempPath(), noVariables);
         Assert.True(check?.Passed);
-        Assert.Equal(["first", "second", ""], check!.Output.Lines());
+        // cmd.exe prints a space after a text that goes to the errors.
+        Assert.Equal(["first", "second", ""], check!.Output.Replace(" \r\n", "\n").Lines());
         Assert.Null(await StepEngine.RunCommand("", Path.GetTempPath(), noVariables));
     }
 

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Windows.Automation.Peers;
 
 namespace Crosscode;
 
@@ -82,6 +83,12 @@ public sealed class LazyList<TItem> : ItemsControl where TItem : notnull
             scroller.ScrollToTop();
         }
     }
+
+    /// <summary>
+    /// A screen reader reads the views in the rows. The usual list would first read the
+    /// item behind each row, which has no name for people.
+    /// </summary>
+    protected override AutomationPeer OnCreateAutomationPeer() => new FrameworkElementAutomationPeer(this);
 
     // MARK: Rows
 

@@ -113,11 +113,11 @@ public static class Inputs
         string name, IReadOnlyList<T> choices, Bound<T> selection, Func<T, string> title, double height = 34)
     {
         const double edge = 3;
-        var bar = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
+        Stack bar = Ui.Row(edge);
         foreach (T choice in choices)
         {
             TextBlock text = Ui.Text(title(choice), 13).Align(HorizontalAlignment.Center, VerticalAlignment.Center);
-            Border background = Ui.Box(text, 6).Padding(14, 0).Sized(height: height - edge * 2).Margin(1.5, 0);
+            Border background = Ui.Box(text, 6).Padding(14, 0).Sized(height: height - edge * 2);
             background.Watch(box =>
             {
                 bool isSelected = EqualityComparer<T>.Default.Equals(choice, selection.Value);
@@ -127,7 +127,7 @@ public static class Inputs
             });
             bar.Children.Add(Buttons.Plain(background, () => selection.Value = choice).Named(title(choice)));
         }
-        return Ui.Box(bar, 9).Background(Theme.Track).Padding(edge - 1.5, edge).Named(name);
+        return Ui.Box(bar, 9).Background(Theme.Track).Padding(edge, edge).Named(name);
     }
 
     public static Button Switch(string name, Bound<bool> isOn)

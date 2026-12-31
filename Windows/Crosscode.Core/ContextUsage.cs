@@ -62,7 +62,7 @@ public sealed record ContextUsage(int UsedTokens, int MaxTokens)
         bool isMillions = tokens >= firstMillion;
         double number = (double)tokens / (isMillions ? million : thousand);
         // The digit after the dot is left out when it is zero.
-        return number.ToString("0.#", CultureInfo.InvariantCulture) + (isMillions ? "M" : "K");
+        return Math.Round(number, 1).ToString("0.#", CultureInfo.InvariantCulture) + (isMillions ? "M" : "K");
     }
 
     // Claude Code

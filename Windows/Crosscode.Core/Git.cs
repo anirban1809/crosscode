@@ -65,9 +65,56 @@ public sealed record Git(string Folder, string? RecordFolder = null)
         if (result.ExitCode != 0 && result.ExitCode != exitCodeForNothingFound)
         {
             string reason = result.ErrorOutput.Trim();
-            throw new CrosscodeError($"Git could not finish \"git {arguments.FirstOrDefault()}\": {reason}");
+            throw new CrosscodeError($"Git could not finish \"git {CommandName(arguments)}\": {reason}");
         }
         return result.Output;
+    }
+
+    /// <summary>Example: "commit" for "-c user.name=Ann commit".</summary>
+    private static string CommandName(IReadOnlyList<string> arguments)
+    {
+        int position = 0;
+        while (position < arguments.Count && arguments[position] == "-c")
+        {
+            // The setting comes after "-c".
+            position += 2;
+        }
+        return position < arguments.Count ? arguments[position] : "";
+    }
+
+    /// <summary>Makes a commit of the files that were added, also when there are none.</summary>
+    public async Task Commit(string message, CancellationToken cancellationToken = default)
+    {
+        List<string> arguments = [.. await MissingIdentity(cancellationToken)];
+        arguments.AddRange(["commit", "--allow-empty", "--message", message]);
+        await Run(arguments, cancellationToken: cancellationToken);
+    }
+
+    /// <summary>
+    /// Options with a name and an address for commits, for a user who never told git theirs.
+    /// On a Mac, git makes these up from the names of the user and the computer. On Windows it
+    /// refuses to make a commit, so this does the same there. Empty when git knows them.
+    /// </summary>
+    private async Task<List<string>> MissingIdentity(CancellationToken cancellationToken)
+    {
+        // Git gets its own name and address for a record folder.
+        if (!OperatingSystem.IsWindows() || RecordFolder is not null)
+        {
+            return [];
+        }
+        List<string> options = [];
+        const int isNotSet = 1;
+        string name = await Run(["config", "user.name"], exitCodeForNothingFound: isNotSet, cancellationToken: cancellationToken);
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            options.AddRange(["-c", $"user.name={Environment.UserName}"]);
+        }
+        string address = await Run(["config", "user.email"], exitCodeForNothingFound: isNotSet, cancellationToken: cancellationToken);
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            options.AddRange(["-c", $"user.email={Environment.UserName}@{Environment.MachineName}"]);
+        }
+        return options;
     }
 
     private async Task<string> RunForOneLine(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
@@ -217,7 +264,7 @@ public sealed class Worktree
     public async Task<string> CommitAll(string message, CancellationToken cancellationToken = default)
     {
         await Git.Run(["add", "--all"], cancellationToken: cancellationToken);
-        await Git.Run(["commit", "--allow-empty", "--message", message], cancellationToken: cancellationToken);
+        await Git.Commit(message, cancellationToken);
         return await Git.HeadCommit(cancellationToken);
     }
 

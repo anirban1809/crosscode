@@ -46,6 +46,11 @@ internal static class ProgramStart
         var line = new StringBuilder(EscapeForShell("\"" + program + "\""));
         foreach (string argument in arguments)
         {
+            if (IsPlain(argument))
+            {
+                line.Append(' ').Append(argument);
+                continue;
+            }
             // The .cmd file hands its arguments on, so cmd.exe reads them twice.
             line.Append(' ').Append(EscapeForShell(EscapeForShell(Quote(argument))));
         }
@@ -104,6 +109,17 @@ internal static class ProgramStart
         }
         quoted.Append('\\', backslashes * 2);
         return quoted.Append('"').ToString();
+    }
+
+    /// <summary>
+    /// True for an argument that cmd.exe can only read in one way, such as "install" or "--verbose".
+    /// It stays as it is, because a .cmd file that compares its arguments would see the added signs.
+    /// </summary>
+    private static bool IsPlain(string argument)
+    {
+        const string plainSigns = "-_./\\:@+";
+        return argument.Length > 0
+            && argument.All(character => char.IsAsciiLetterOrDigit(character) || plainSigns.Contains(character));
     }
 
     /// <summary>cmd.exe reads a character after ^ as normal text.</summary>

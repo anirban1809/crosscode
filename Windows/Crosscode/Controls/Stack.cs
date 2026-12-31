@@ -42,9 +42,10 @@ public class Stack : Panel
             usedLength += LengthOf(view);
             breadth = Math.Max(breadth, BreadthOf(view));
         }
-        foreach (UIElement view in views.Where(view => !Grows(view) && Shrinks(view)))
+        List<UIElement> shrinkingViews = views.Where(view => !Grows(view) && Shrinks(view)).ToList();
+        MeasureShrinkingViews(shrinkingViews, Math.Max(availableLength - usedLength, 0), availableBreadth);
+        foreach (UIElement view in shrinkingViews)
         {
-            view.Measure(MakeSize(Math.Max(availableLength - usedLength, 0), availableBreadth));
             usedLength += LengthOf(view);
             breadth = Math.Max(breadth, BreadthOf(view));
         }
@@ -57,6 +58,33 @@ public class Stack : Panel
             breadth = Math.Max(breadth, BreadthOf(view));
         }
         return MakeSize(usedLength, breadth);
+    }
+
+    /// <summary>
+    /// When there is not enough space, the longest views give up theirs first.
+    /// Otherwise the last view would lose nearly everything, and the others nothing.
+    /// </summary>
+    private void MeasureShrinkingViews(List<UIElement> views, double availableLength, double availableBreadth)
+    {
+        if (views.Count > 1)
+        {
+            // This shows how long each view would like to be.
+            foreach (UIElement view in views)
+            {
+                view.Measure(MakeSize(double.PositiveInfinity, availableBreadth));
+            }
+        }
+        List<UIElement> shortestFirst = views.OrderBy(LengthOf).ToList();
+        double remainingLength = availableLength;
+        int remainingCount = shortestFirst.Count;
+        foreach (UIElement view in shortestFirst)
+        {
+            // What a short view does not use goes to the longer ones after it.
+            double share = remainingLength / remainingCount;
+            view.Measure(MakeSize(share, availableBreadth));
+            remainingLength = Math.Max(remainingLength - LengthOf(view), 0);
+            remainingCount -= 1;
+        }
     }
 
     protected override Size ArrangeOverride(Size final)

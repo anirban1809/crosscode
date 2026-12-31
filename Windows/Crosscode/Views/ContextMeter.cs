@@ -105,7 +105,9 @@ internal static class ContextDetails
         string percentText = "\u2013";
         if (color is not null)
         {
-            percentText = usage.PercentOf(tokens).ToString("0.0", CultureInfo.InvariantCulture) + "%";
+            // Half values go to the nearest even digit, as in the Mac app: 8.25 is 8.2.
+            double roundedPercent = Math.Round(usage.PercentOf(tokens), 1);
+            percentText = roundedPercent.ToString("0.0", CultureInfo.InvariantCulture) + "%";
         }
         TextBlock percent = Ui.Text(percentText, TextSize).Sized(width: percentWidth);
         percent.TextAlignment = TextAlignment.Right;

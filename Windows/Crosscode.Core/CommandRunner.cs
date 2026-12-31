@@ -154,8 +154,6 @@ public static class CommandRunner
     /// </summary>
     private static readonly TimeSpan TimeToWaitForLastOutput = TimeSpan.FromSeconds(2);
 
-    private const int ReadSizeBytes = 16_384;
-
     public static Task<CommandResult> Run(
         CommandRequest request, Action<string>? onLine = null, CancellationToken cancellationToken = default)
     {
@@ -307,23 +305,7 @@ public static class CommandRunner
 
     private static async Task Read(Stream stream, LineCollector collector)
     {
-        byte[] buffer = new byte[ReadSizeBytes];
-        try
-        {
-            while (true)
-            {
-                int count = await stream.ReadAsync(buffer).ConfigureAwait(false);
-                if (count == 0)
-                {
-                    break;
-                }
-                collector.Add(buffer.AsSpan(0, count));
-            }
-        }
-        catch (Exception error) when (error is IOException or ObjectDisposedException or OperationCanceledException)
-        {
-            // The program is gone. What it printed before that still counts.
-        }
+        await ProgramOutput.Read(stream, collector.Add).ConfigureAwait(false);
         collector.Finish();
     }
 
