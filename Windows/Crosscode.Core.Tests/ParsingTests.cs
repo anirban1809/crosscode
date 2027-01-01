@@ -47,6 +47,19 @@ public class ParsingTests
     }
 
     [Fact]
+    public void CountsTheLinesBetweenHunks()
+    {
+        var first = new Hunk("a#0", NewStart: 8, NewCount: 7, Lines: []);
+        var second = new Hunk("a#1", NewStart: 35, NewCount: 15, Lines: []);
+        Assert.Equal(20, second.UnchangedLineCountAfter(first));
+        // These two only remove lines, so git gives the numbers of the lines before them.
+        var removal = new Hunk("a#2", NewStart: 60, NewCount: 0, Lines: []);
+        var next = new Hunk("a#3", NewStart: 61, NewCount: 2, Lines: []);
+        Assert.Equal(11, removal.UnchangedLineCountAfter(second));
+        Assert.Equal(0, next.UnchangedLineCountAfter(removal));
+    }
+
+    [Fact]
     public void PutsNotesBesideTheNearestHunk()
     {
         var first = new Hunk("a#0", NewStart: 1, NewCount: 5, Lines: []);

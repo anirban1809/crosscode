@@ -114,7 +114,7 @@ struct CodeList: View {
         .padding(.trailing, 5)
         .frame(height: 36)
         .overlay {
-            RoundedRectangle(cornerRadius: 8).strokeBorder(isSearchFocused ? Theme.faint : Theme.border)
+            RoundedRectangle(cornerRadius: Layout.rowCorner).strokeBorder(isSearchFocused ? Theme.faint : Theme.border)
         }
     }
 
@@ -351,7 +351,7 @@ private struct CodeListRow<Content: View>: View {
             .padding(.leading, 8 + CGFloat(indent) * 16)
             .padding(.trailing, 8)
             .frame(height: 30)
-            .background(background, in: RoundedRectangle(cornerRadius: 7))
+            .background(background, in: RoundedRectangle(cornerRadius: Layout.rowCorner))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

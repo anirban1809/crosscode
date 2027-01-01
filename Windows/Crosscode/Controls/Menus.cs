@@ -146,7 +146,9 @@ public static class Menus
             shown.Text = title();
             shown.Visibility = shown.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         });
-        return Ui.Row(6, picture, text.Shrinks(), Ui.Icon("chevron.down", 10, 1.6));
+        // Where there is no room for the title, there is none for the arrow either.
+        Icon arrow = Ui.Icon("chevron.down", 10, 1.6).ShownWhen(() => title().Length > 0);
+        return Ui.Row(6, picture, text.Shrinks(), arrow);
     }
 
     public static Stack Label(string title) => Label(() => null, () => title);

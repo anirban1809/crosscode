@@ -113,7 +113,7 @@ public sealed class CodeList : View
             Ui.Layers(hint, searchField).Grows(),
             clearButton.ShownWhen(() => Code.SearchText.Length > 0),
             caseButton);
-        Border box = Ui.Box(content, 8).Bordered().Background(Theme.Clear).Padding(10, 0, 4, 0).Sized(height: 36);
+        Border box = Ui.Box(content, Layout.RowCorner).Bordered().Background(Theme.Clear).Padding(10, 0, 4, 0).Sized(height: 36);
         searchField.GotKeyboardFocus += (_, _) => box.Bordered(Theme.Faint);
         searchField.LostKeyboardFocus += (_, _) => box.Bordered();
         return box;
@@ -371,7 +371,7 @@ internal sealed class CodeListRow : View
         Dynamic mark = Dynamic.Show(
             change, newChange => newChange is null ? null : new ChangeMark(newChange.Value, isFolder));
         content[^1].Grows();
-        Border background = Ui.Box(Ui.Row(6, [.. content, mark]), 7)
+        Border background = Ui.Box(Ui.Row(6, [.. content, mark]), Layout.RowCorner)
             .Padding(8 + indent * WidthPerFolder, 0, 8, 0).Sized(height: RowHeight).TrackHover(isHovered);
         Button button = Buttons.Plain(background, action).Named(name);
         background.Watch(box =>

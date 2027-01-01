@@ -7,6 +7,7 @@ enum AppColorScheme: String, CaseIterable {
     case crosscode
     case catppuccin
     case gruvbox
+    case neutral
     case nord
     case solarized
 
@@ -15,6 +16,7 @@ enum AppColorScheme: String, CaseIterable {
         case .crosscode: return "Crosscode"
         case .catppuccin: return "Catppuccin"
         case .gruvbox: return "Gruvbox"
+        case .neutral: return "Neutral"
         case .nord: return "Nord"
         case .solarized: return "Solarized"
         }
@@ -25,6 +27,7 @@ enum AppColorScheme: String, CaseIterable {
         case .crosscode: return .crosscode
         case .catppuccin: return .catppuccin
         case .gruvbox: return .gruvbox
+        case .neutral: return .neutral
         case .nord: return .nord
         case .solarized: return .solarized
         }
@@ -179,6 +182,14 @@ private struct BaseColors {
 
     /// Behind removed lines. Only needed when some red in the window color does not look red.
     var removedRow: Int?
+    /// Behind added lines. Nil means some green in the window color.
+    var addedRow: Int?
+    /// Behind lines of code that the user selected. Nil means some green in the window color.
+    var selectedCode: Int?
+    /// The faint glow behind everything else. Nil means that it is green.
+    var tint: Int?
+    /// Text on top of the accent color. Nil means that it is dark.
+    var onAccent: Int?
 }
 
 extension ThemeColors {
@@ -200,7 +211,7 @@ extension ThemeColors {
 
         window = same(\.window)
         sidebar = same(\.sidebar)
-        tint = same(\.green)
+        tint = ThemeColors.color(light: light.tint ?? light.green, dark: dark.tint ?? dark.green)
         raised = same(\.raised)
         bubble = windowMixed(with: \.ink, share: 0.08)
         hover = windowMixed(with: \.ink, share: 0.07)
@@ -213,7 +224,9 @@ extension ThemeColors {
         onInk = same(\.window)
         line = windowMixed(with: \.ink, share: 0.12)
         border = windowMixed(with: \.ink, share: 0.23)
-        selectedCode = windowMixed(with: \.green, share: 0.17)
+        selectedCode = ThemeColors.color(
+            light: light.selectedCode ?? ThemeColors.mix(light.window, with: light.green, share: 0.17),
+            dark: dark.selectedCode ?? ThemeColors.mix(dark.window, with: dark.green, share: 0.17))
         track = windowMixed(with: \.ink, share: 0.15)
 
         raisedChoice = ThemeColors.color(
@@ -221,10 +234,14 @@ extension ThemeColors {
         switchOff = windowMixed(with: \.ink, share: 0.32)
 
         accent = same(\.accent)
+        let darkText = 0x17181B
+        onAccent = ThemeColors.color(light: light.onAccent ?? darkText, dark: dark.onAccent ?? darkText)
         note = windowMixed(with: \.accent, share: 0.12)
         noteLine = windowMixed(with: \.accent, share: 0.4)
 
-        addedRow = windowMixed(with: \.green, share: 0.13)
+        addedRow = ThemeColors.color(
+            light: light.addedRow ?? ThemeColors.mix(light.window, with: light.green, share: 0.13),
+            dark: dark.addedRow ?? ThemeColors.mix(dark.window, with: dark.green, share: 0.13))
         removedRow = ThemeColors.color(
             light: light.removedRow ?? ThemeColors.mix(light.window, with: light.red, share: 0.13),
             dark: dark.removedRow ?? ThemeColors.mix(dark.window, with: dark.red, share: 0.13))
@@ -296,6 +313,21 @@ extension ThemeColors {
             ink: 0xEBDBB2, soft: 0xBDAE93, faint: 0xAEA08C, accent: 0xFABD2F,
             red: 0xFC6B5A, orange: 0xFE8019, yellow: 0xFABD2F, green: 0xB8BB26,
             teal: 0x8EC07C, blue: 0x83A598, purple: 0xD3869B, pink: 0xE8A5B8))
+
+    /// White, black and grays with some blue. The glow has the color of the sidebar, so nobody sees it.
+    static let neutral = ThemeColors(
+        light: BaseColors(
+            window: 0xFFFFFF, sidebar: 0xF9F9F9, raised: 0xFFFFFF, codeBlock: 0xF7F7F7,
+            ink: 0x0D0D0D, soft: 0x5F5F5F, faint: 0x6F6F6F, accent: 0x0285FF,
+            red: 0xC92A24, orange: 0xAE4A06, yellow: 0x856000, green: 0x007A30,
+            teal: 0x0B7480, blue: 0x0B66C2, purple: 0x8A3FC7, pink: 0xB02F78,
+            removedRow: 0xFDECEA, addedRow: 0xE6F6EB, selectedCode: 0xE3F1FF, tint: 0xF9F9F9, onAccent: 0xFFFFFF),
+        dark: BaseColors(
+            window: 0x181818, sidebar: 0x202020, raised: 0x2A2A2A, codeBlock: 0x1F1F1F,
+            ink: 0xF2F2F2, soft: 0xAFAFAF, faint: 0x9A9A9A, accent: 0x339CFF,
+            red: 0xFF8583, orange: 0xFFB27A, yellow: 0xE6C35C, green: 0x40C977,
+            teal: 0x5CC8D0, blue: 0x7CC0FF, purple: 0xC79BF2, pink: 0xF29AC4,
+            selectedCode: 0x1B3044, tint: 0x202020))
 
     static let nord = ThemeColors(
         light: BaseColors(

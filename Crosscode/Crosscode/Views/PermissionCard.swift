@@ -37,9 +37,9 @@ struct PermissionCard: View {
                     .buttonStyle(MainButtonStyle(isPrimary: true))
             }
         }
-        .padding(16)
-        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14))
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.border) }
+        .padding(Layout.cardMargin)
+        .background(Theme.raised, in: RoundedRectangle(cornerRadius: Layout.cardCorner))
+        .overlay { RoundedRectangle(cornerRadius: Layout.cardCorner).strokeBorder(Theme.border) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("The agent asks for permission")
     }
@@ -52,7 +52,7 @@ struct PermissionCard: View {
         }
         .frame(maxHeight: maxDetailsHeight)
         .fixedSize(horizontal: false, vertical: true)
-        .background(Theme.codeBlock, in: RoundedRectangle(cornerRadius: 9))
+        .background(Theme.codeBlock, in: RoundedRectangle(cornerRadius: Layout.rowCorner))
     }
 
     private var detailsText: some View {

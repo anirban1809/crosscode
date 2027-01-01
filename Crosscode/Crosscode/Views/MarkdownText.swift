@@ -175,8 +175,7 @@ final class MarkdownTextView: NSTextView, NSTextViewDelegate {
         shownColorScheme = latestColorScheme
         shownFileNames = latestFileNames
         linkTextAttributes = [
-            .foregroundColor: NSColor(Theme.good),
-            .underlineStyle: NSUnderlineStyle.single.rawValue,
+            .foregroundColor: NSColor(Theme.link),
             .cursor: NSCursor.pointingHand
         ]
         isUpdating = true
@@ -461,7 +460,7 @@ final class MarkdownTextView: NSTextView, NSTextViewDelegate {
 final class MarkdownLayoutManager: NSLayoutManager {
     /// How much wider the background is than the code, on each side.
     static let spaceBesideCode: CGFloat = 3
-    private let cornerRadius: CGFloat = 4
+    private let cornerRadius: CGFloat = 5
     private let spaceAboveAndBelow: CGFloat = 2
 
     /// Set while text appears bit by bit. Nil means that all of it is visible.
@@ -547,13 +546,14 @@ struct CodeBlock: View {
                 .lineSpacing(3)
                 .fixedSize()
                 .textSelection(.enabled)
-                .padding(12)
+                .padding(.horizontal, Layout.cardMargin)
+                .padding(.vertical, 12)
         }
         // Otherwise short output sits in the middle of the box.
         .defaultScrollAnchor(.topLeading)
         .frame(maxWidth: .infinity, maxHeight: maxHeight, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
-        .background(Theme.codeBlock, in: RoundedRectangle(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line) }
+        .background(Theme.codeBlock, in: RoundedRectangle(cornerRadius: Layout.cardCorner))
+        .overlay { RoundedRectangle(cornerRadius: Layout.cardCorner).strokeBorder(Theme.line) }
     }
 }

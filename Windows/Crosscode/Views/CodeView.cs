@@ -61,6 +61,9 @@ internal sealed class NewThread : View
                 images => Model.NewSession = Model.NewSession with { Images = images }),
             Placeholder = Placeholder,
             Agent = () => Model.NewSessionAgent,
+            Permissions = new PermissionChoice(
+                () => Model.NewSessionMode, () => Model.NewSessionPermissionMode,
+                mode => Model.NewSession = Model.NewSession with { PermissionMode = mode }),
             AttachedCode = () => Model.AttachedCode,
             AttachedText = () => Model.NewSession.Handoff?.Quote,
             // Otherwise the keyboard stays in the code, so that copying selected lines works.
@@ -94,11 +97,7 @@ internal sealed class NewThread : View
 
     private static Stack MakeChoices(bool showsBranch, bool showsWorkPlace)
     {
-        var permissionMenu = new PermissionMenu(
-            () => Model.NewSessionAgent, () => Model.NewSessionMode, () => Model.NewSessionPermissionMode,
-            mode => Model.NewSession = Model.NewSession with { PermissionMode = mode }, opensAbove: true);
         return Ui.Row(8,
-            permissionMenu,
             Ui.Spacer(),
             new BranchMenu(CurrentProject, opensAbove: true, showsName: showsBranch),
             new WorkPlaceMenu(CurrentProject, opensAbove: true, showsName: showsWorkPlace));

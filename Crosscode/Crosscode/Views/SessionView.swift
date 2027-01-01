@@ -29,11 +29,14 @@ struct Conversation: View {
     var body: some View {
         VStack(spacing: 0) {
             topBar
-            HorizontalLine()
+            // The bar of the open file next to it has a line too.
+            if isInCodeView {
+                HorizontalLine()
+            }
             ChatView(session: session)
             permissionCard
             composer
-            permissionMenu
+            bottomRow
         }
     }
 
@@ -53,6 +56,9 @@ struct Conversation: View {
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
+                    if !isInCodeView {
+                        Image(systemName: "folder").font(.system(size: 13)).foregroundStyle(Theme.soft)
+                    }
                     title
                     Text(place).font(.system(size: 13)).foregroundStyle(Theme.soft)
                 }
@@ -91,7 +97,7 @@ struct Conversation: View {
     }
 
     private var title: some View {
-        Text(session.title).font(.system(size: 14.5, weight: .semibold))
+        Text(session.title).font(.system(size: 14, weight: .semibold))
     }
 
     private var workPlace: String {
@@ -116,6 +122,9 @@ struct Conversation: View {
             images: draftImages,
             placeholder: placeholder,
             agent: session.agent,
+            permissions: PermissionChoice(
+                sessionMode: session.mode, mode: session.permissionMode ?? .standard,
+                onChoose: { model.setPermissionMode($0, for: session.id) }),
             attachedCode: model.rewoundCode[session.id],
             attachedText: model.attachedText[session.id],
             isWorking: isWorking,
@@ -156,23 +165,18 @@ struct Conversation: View {
         }
     }
 
-    private var permissionMenu: some View {
-        HStack {
-            PermissionMenu(
-                agent: session.agent, sessionMode: session.mode, choice: session.permissionMode ?? .standard,
-                opensAbove: true, onChoose: { model.setPermissionMode($0, for: session.id) })
-                // The agent already works with the mode it started with.
-                .disabled(model.isWorking(session.id))
-            Spacer(minLength: 0)
-            // Nothing is known before the first answer.
-            if let contextUsage = session.contextUsage {
-                ContextMeter(usage: contextUsage)
-            }
+    @ViewBuilder
+    private var bottomRow: some View {
+        // Nothing is known before the first answer.
+        if let contextUsage = session.contextUsage {
+            ContextMeter(usage: contextUsage)
+                .padding(.horizontal, 8)
+                .frame(maxWidth: Layout.columnWidth, alignment: .trailing)
+                .padding(.horizontal, Layout.columnMargin)
+                .padding(.vertical, 6)
+        } else {
+            Spacer().frame(height: 18)
         }
-        .padding(.horizontal, 8)
-        .frame(maxWidth: Layout.columnWidth)
-        .padding(.horizontal, Layout.columnMargin)
-        .padding(.vertical, 10)
     }
 
     private var draft: Binding<String> {

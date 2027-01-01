@@ -10,20 +10,32 @@ public static class Layout
     /// <summary>Chats, pages and the message box all use this width.</summary>
     public const double ColumnWidth = 760;
     public const double ColumnMargin = 36;
-    /// <summary>The empty space between two messages.</summary>
-    public const double MessageSpacing = 28;
     /// <summary>
-    /// The space below a message that has buttons. It is higher than the buttons, so that they
-    /// touch neither the message nor what comes after it.
+    /// The empty space between two entries of a chat, such as a list of actions and a reply.
+    /// It is too small for buttons, so those of a message are never in it.
     /// </summary>
-    public const double MessageActionsHeight = 44;
+    public const double MessageSpacing = 22;
+    /// <summary>
+    /// The space above a message of the user. It is larger, so that each question and its answer look like one part.
+    /// </summary>
+    public const double TurnSpacing = 32;
+    /// <summary>The space between a message and what it is about, such as pictures or lines of code.</summary>
+    public const double AttachmentSpacing = 8;
+    /// <summary>The space above the button at the end of an answer. The button also has some space inside it.</summary>
+    public const double AnswerActionsSpacing = 4;
     public const double SheetWidth = 540;
     public const double SheetMargin = 28;
     /// <summary>The space inside cards, and around the text in the changes.</summary>
-    public const double CardMargin = 20;
+    public const double CardMargin = 16;
     public const double SidePanelMargin = 24;
 
-    public const double SidebarWidth = 312;
+    // How round the corners are
+    public const double RowCorner = 10;
+    /// <summary>Also for blocks of code.</summary>
+    public const double CardCorner = 14;
+    public const double MessageBoxCorner = 24;
+
+    public const double SidebarWidth = 290;
     public const double SmallestSidebarWidth = 230;
     public const double LargestSidebarWidth = 400;
     /// <summary>In a small window, the sidebar leaves more room for the chat.</summary>
@@ -128,7 +140,7 @@ public static class Pages
             .Sized(width: Layout.SheetWidth);
     }
 
-    /// <summary>A background with a faint green glow in one corner.</summary>
+    /// <summary>A background with a faint glow in one corner.</summary>
     public static FrameworkElement TintedBackground(ThemeColor color, bool isGlowAtTopRight)
     {
         // More than this makes gray text harder to read.

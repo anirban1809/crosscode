@@ -22,6 +22,30 @@ struct DroppedImage: Sendable {
     }
 }
 
+/// Files that the user wants to add to a message. Pictures are sent along, and of others only the path.
+struct AddedFiles {
+    var images: [DroppedImage] = []
+    var otherPaths: [String] = []
+
+    init(_ files: [URL]) {
+        for file in files {
+            if Self.isImage(file) {
+                images.append(DroppedImage(name: file.lastPathComponent, content: .file(file)))
+            } else {
+                otherPaths.append(file.path)
+            }
+        }
+    }
+
+    private static func isImage(_ file: URL) -> Bool {
+        guard let type = UTType(filenameExtension: file.pathExtension) else {
+            return false
+        }
+        // An SVG file is a drawing written as text. Agents read it like code.
+        return type.conforms(to: .image) && !type.conforms(to: .svg)
+    }
+}
+
 /// Lies on top of the message box and accepts files that the user drags onto it.
 ///
 /// The drop support of SwiftUI does not work here. While the user types, macOS puts its own
@@ -112,22 +136,13 @@ final class ImageDropView: NSView {
     }
 
     private func acceptFiles(_ files: [URL]) {
-        let images = files.filter { Self.isImage($0) }
-        let otherFiles = files.filter { !Self.isImage($0) }
-        if !images.isEmpty {
-            onDropImages(images.map { DroppedImage(name: $0.lastPathComponent, content: .file($0)) })
+        let addedFiles = AddedFiles(files)
+        if !addedFiles.images.isEmpty {
+            onDropImages(addedFiles.images)
         }
-        if !otherFiles.isEmpty {
-            onDropOtherFiles(otherFiles.map { $0.path })
+        if !addedFiles.otherPaths.isEmpty {
+            onDropOtherFiles(addedFiles.otherPaths)
         }
-    }
-
-    private static func isImage(_ file: URL) -> Bool {
-        guard let type = UTType(filenameExtension: file.pathExtension) else {
-            return false
-        }
-        // An SVG file is a drawing written as text. Agents read it like code.
-        return type.conforms(to: .image) && !type.conforms(to: .svg)
     }
 
     /// Waits for the other app to make the file, then reads it.

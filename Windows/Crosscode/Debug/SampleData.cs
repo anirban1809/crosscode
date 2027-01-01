@@ -12,6 +12,7 @@ public enum SampleDataScene
     Context,
     Effort,
     Permissions,
+    AddMenu,
     PermissionRequest,
     Pictures,
     Projects,
@@ -51,7 +52,8 @@ public enum SampleDataScene
     PluginFormInChat,
     PluginInfo,
     PluginVersions,
-    Checklist
+    Checklist,
+    ShortTurns
 }
 
 /// <summary>Made-up projects and sessions, only used for screenshots.</summary>
@@ -171,7 +173,7 @@ public static partial class SampleData
                 model.Files = DiffParser.Parse(RetriesDiff);
                 model.IsShowingChanges = true;
                 break;
-            case SampleDataScene.Context or SampleDataScene.Rewind:
+            case SampleDataScene.Context or SampleDataScene.Rewind or SampleDataScene.AddMenu:
                 model.Page = new AppPage.Session(retries.Id);
                 break;
             case SampleDataScene.SignInNeeded or SampleDataScene.SignIn:
@@ -190,6 +192,9 @@ public static partial class SampleData
                 or SampleDataScene.Branches or SampleDataScene.Effort or SampleDataScene.Permissions:
                 ShowNewSession(model, usesOpenRouter: scene == SampleDataScene.OpenRouter);
                 break;
+            case SampleDataScene.ShortTurns:
+                ShowShortTurns(model, retries.Id);
+                break;
             case SampleDataScene.Checklist:
                 ShowChecklist(model, retries.Id);
                 break;
@@ -197,6 +202,7 @@ public static partial class SampleData
                 ShowPictures(model, retries.Id);
                 break;
             case SampleDataScene.Projects:
+                model.OpenProjects[parcelApi.Id] = true;
                 model.Page = new AppPage.Projects();
                 break;
             case SampleDataScene.Settings:

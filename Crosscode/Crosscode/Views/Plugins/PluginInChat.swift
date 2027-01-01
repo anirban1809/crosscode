@@ -29,7 +29,7 @@ struct PluginInChat: View {
             }
         }
         .font(.system(size: 13.5))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line) }
+        .overlay { RoundedRectangle(cornerRadius: Layout.cardCorner).strokeBorder(Theme.line) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Plugin: \(use.name)")
     }

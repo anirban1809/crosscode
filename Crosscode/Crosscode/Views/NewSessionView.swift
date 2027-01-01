@@ -9,12 +9,13 @@ struct NewSessionView: View {
         @Bindable var model = model
 
         VStack(alignment: .leading, spacing: 20) {
-            // Keeps the box above the middle, with room for the model list below it.
-            Spacer().frame(maxHeight: largestTopSpace)
+            Spacer(minLength: 0)
             Text(heading)
-                .font(.system(size: 24, weight: .semibold))
+                .font(.system(size: 28, weight: .medium))
+                .multilineTextAlignment(.center)
                 .lineLimit(2)
-                .padding(.bottom, 4)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 8)
             if let tool = model.developerTools.offeredTool {
                 MissingToolNote(tool: tool, projectName: project?.name)
             }
@@ -26,6 +27,9 @@ struct NewSessionView: View {
                     images: $model.newSession.images,
                     placeholder: placeholder,
                     agent: model.newSessionAgent,
+                    permissions: PermissionChoice(
+                        sessionMode: model.newSessionMode, mode: model.newSessionPermissionMode,
+                        onChoose: { model.newSession.permissionMode = $0 }),
                     attachedText: model.newSession.handoff?.quote,
                     canSend: project != nil && model.isAgentReady,
                     minLines: 3,
@@ -38,9 +42,6 @@ struct NewSessionView: View {
                 HStack(spacing: 10) {
                     projectMenu
                     environmentMenu
-                    PermissionMenu(
-                        agent: model.newSessionAgent, sessionMode: model.newSessionMode,
-                        choice: model.newSessionPermissionMode, onChoose: { model.newSession.permissionMode = $0 })
                     Spacer(minLength: 0)
                     BranchMenu(project: project)
                     WorkPlaceMenu(project: project)
@@ -54,6 +55,8 @@ struct NewSessionView: View {
         .frame(maxWidth: Layout.columnWidth)
         .padding(.horizontal, Layout.columnMargin)
         .padding(.top, Layout.topBarHeight)
+        // The box looks best a bit above the middle.
+        .padding(.bottom, Layout.topBarHeight * 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .top) {
             HStack {
@@ -65,8 +68,6 @@ struct NewSessionView: View {
             .background(WindowDragArea())
         }
     }
-
-    private let largestTopSpace: CGFloat = 70
 
     private var heading: String {
         if let sourceTitle = model.newSession.handoff?.quote.sourceTitle {
@@ -83,7 +84,7 @@ struct NewSessionView: View {
     }
 
     private var noProjects: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(spacing: 14) {
             Text("Add a project first. You can open a folder you already have, or start a new one.")
                 .font(.system(size: 14))
                 .foregroundStyle(Theme.soft)
@@ -94,6 +95,7 @@ struct NewSessionView: View {
                     .buttonStyle(MainButtonStyle())
             }
         }
+        .frame(maxWidth: .infinity)
     }
 
     private var project: Project? { return model.project(model.newSession.projectID) }
@@ -168,8 +170,8 @@ private struct MissingToolNote: View {
         .padding(.leading, 16)
         .padding(.trailing, 10)
         .padding(.vertical, 10)
-        .background(Theme.note, in: RoundedRectangle(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.noteLine) }
+        .background(Theme.note, in: RoundedRectangle(cornerRadius: Layout.cardCorner))
+        .overlay { RoundedRectangle(cornerRadius: Layout.cardCorner).strokeBorder(Theme.noteLine) }
     }
 
     private var text: String {

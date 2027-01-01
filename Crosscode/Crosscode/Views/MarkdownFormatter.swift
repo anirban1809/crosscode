@@ -209,7 +209,9 @@ struct MarkdownFormatter {
         if let fileLink = fileNames?.link(for: address) {
             add(fileLink, to: text, in: wholeRange(of: text))
         } else {
-            text.addAttribute(.link, value: address, range: wholeRange(of: text))
+            // Only links that leave the app are underlined. Names of files look the same everywhere in a chat.
+            text.addAttributes(
+                [.link: address, .underlineStyle: NSUnderlineStyle.single.rawValue], range: wholeRange(of: text))
         }
     }
 
@@ -385,6 +387,7 @@ struct MarkdownFormatter {
         attributes[.copiedText] = copiedText
         attributes[.inlineCode] = nil
         attributes[.link] = nil
+        attributes[.underlineStyle] = nil
         attributes[.fileLink] = nil
         attributes[.toolTip] = nil
         result.append(NSAttributedString(string: "\n", attributes: attributes))
@@ -484,11 +487,11 @@ private extension NSTextBlock {
 
 /// The rounded box behind a block of code.
 private final class CodeFrame: NSTextBlock {
-    private let cornerRadius: CGFloat = 8
-
     override init() {
         super.init()
         setWidth(12, type: .absoluteValueType, for: .padding)
+        setWidth(Layout.cardMargin, type: .absoluteValueType, for: .padding, edge: .minX)
+        setWidth(Layout.cardMargin, type: .absoluteValueType, for: .padding, edge: .maxX)
         setContentWidth(100, type: .percentageValueType)
     }
 
@@ -501,7 +504,8 @@ private final class CodeFrame: NSTextBlock {
     ) {
         // A border is drawn half inside and half outside its path.
         let path = NSBezierPath(
-            roundedRect: withoutMargins(frame).insetBy(dx: 0.5, dy: 0.5), xRadius: cornerRadius, yRadius: cornerRadius)
+            roundedRect: withoutMargins(frame).insetBy(dx: 0.5, dy: 0.5),
+            xRadius: Layout.cardCorner, yRadius: Layout.cardCorner)
         NSColor(Theme.codeBlock).setFill()
         path.fill()
         NSColor(Theme.line).setStroke()

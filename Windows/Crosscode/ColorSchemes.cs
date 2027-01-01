@@ -6,6 +6,7 @@ public enum AppColorScheme
     Crosscode,
     Catppuccin,
     Gruvbox,
+    Neutral,
     Nord,
     Solarized
 }
@@ -22,6 +23,7 @@ public static class AppColorSchemes
         {
             AppColorScheme.Catppuccin => Catppuccin,
             AppColorScheme.Gruvbox => Gruvbox,
+            AppColorScheme.Neutral => Neutral,
             AppColorScheme.Nord => Nord,
             AppColorScheme.Solarized => Solarized,
             _ => Standard
@@ -62,6 +64,25 @@ public static class AppColorSchemes
             Ink = 0xEBDBB2, Soft = 0xBDAE93, Faint = 0xAEA08C, Accent = 0xFABD2F,
             Red = 0xFC6B5A, Orange = 0xFE8019, Yellow = 0xFABD2F, Green = 0xB8BB26,
             Teal = 0x8EC07C, Blue = 0x83A598, Purple = 0xD3869B, Pink = 0xE8A5B8
+        });
+
+    /// <summary>White, black and grays with some blue. The glow has the color of the sidebar, so nobody sees it.</summary>
+    private static readonly ThemeColors Neutral = ThemeColors.Mixed(
+        light: new BaseColors
+        {
+            Window = 0xFFFFFF, Sidebar = 0xF9F9F9, Raised = 0xFFFFFF, CodeBlock = 0xF7F7F7,
+            Ink = 0x0D0D0D, Soft = 0x5F5F5F, Faint = 0x6F6F6F, Accent = 0x0285FF,
+            Red = 0xC92A24, Orange = 0xAE4A06, Yellow = 0x856000, Green = 0x007A30,
+            Teal = 0x0B7480, Blue = 0x0B66C2, Purple = 0x8A3FC7, Pink = 0xB02F78,
+            RemovedRow = 0xFDECEA, AddedRow = 0xE6F6EB, SelectedCode = 0xE3F1FF, Tint = 0xF9F9F9, OnAccent = 0xFFFFFF
+        },
+        dark: new BaseColors
+        {
+            Window = 0x181818, Sidebar = 0x202020, Raised = 0x2A2A2A, CodeBlock = 0x1F1F1F,
+            Ink = 0xF2F2F2, Soft = 0xAFAFAF, Faint = 0x9A9A9A, Accent = 0x339CFF,
+            Red = 0xFF8583, Orange = 0xFFB27A, Yellow = 0xE6C35C, Green = 0x40C977,
+            Teal = 0x5CC8D0, Blue = 0x7CC0FF, Purple = 0xC79BF2, Pink = 0xF29AC4,
+            SelectedCode = 0x1B3044, Tint = 0x202020
         });
 
     private static readonly ThemeColors Nord = ThemeColors.Mixed(
@@ -174,11 +195,12 @@ internal sealed record ThemeColors
             return new ColorPair(Mix(light.Window, part(light), share), Mix(dark.Window, part(dark), share));
         }
 
+        const int darkText = 0x17181B;
         return new ThemeColors
         {
             Window = Same(colors => colors.Window),
             Sidebar = Same(colors => colors.Sidebar),
-            Tint = Same(colors => colors.Green),
+            Tint = Same(colors => colors.Tint ?? colors.Green),
             Raised = Same(colors => colors.Raised),
             Bubble = WindowMixed(colors => colors.Ink, 0.08),
             Hover = WindowMixed(colors => colors.Ink, 0.07),
@@ -191,17 +213,18 @@ internal sealed record ThemeColors
             OnInk = Same(colors => colors.Window),
             Line = WindowMixed(colors => colors.Ink, 0.12),
             Border = WindowMixed(colors => colors.Ink, 0.23),
-            SelectedCode = WindowMixed(colors => colors.Green, 0.17),
+            SelectedCode = Same(colors => colors.SelectedCode ?? Mix(colors.Window, colors.Green, 0.17)),
             Track = WindowMixed(colors => colors.Ink, 0.15),
 
             RaisedChoice = new ColorPair(light.Raised, Mix(dark.Window, dark.Ink, 0.29)),
             SwitchOff = WindowMixed(colors => colors.Ink, 0.32),
 
             Accent = Same(colors => colors.Accent),
+            OnAccent = Same(colors => colors.OnAccent ?? darkText),
             Note = WindowMixed(colors => colors.Accent, 0.12),
             NoteLine = WindowMixed(colors => colors.Accent, 0.4),
 
-            AddedRow = WindowMixed(colors => colors.Green, 0.13),
+            AddedRow = Same(colors => colors.AddedRow ?? Mix(colors.Window, colors.Green, 0.13)),
             RemovedRow = new ColorPair(
                 light.RemovedRow ?? Mix(light.Window, light.Red, 0.13),
                 dark.RemovedRow ?? Mix(dark.Window, dark.Red, 0.13)),
@@ -277,4 +300,12 @@ internal sealed record BaseColors
 
     /// <summary>Behind removed lines. Only needed when some red in the window color does not look red.</summary>
     public int? RemovedRow { get; init; }
+    /// <summary>Behind added lines. Null means some green in the window color.</summary>
+    public int? AddedRow { get; init; }
+    /// <summary>Behind lines of code that the user selected. Null means some green in the window color.</summary>
+    public int? SelectedCode { get; init; }
+    /// <summary>The faint glow behind everything else. Null means that it is green.</summary>
+    public int? Tint { get; init; }
+    /// <summary>Text on top of the accent color. Null means that it is dark.</summary>
+    public int? OnAccent { get; init; }
 }

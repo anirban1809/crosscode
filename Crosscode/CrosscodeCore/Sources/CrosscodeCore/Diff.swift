@@ -28,6 +28,14 @@ public struct Hunk: Identifiable, Equatable, Sendable {
     public var newCount: Int
     public var lines: [DiffLine]
 
+    /// How many lines that did not change are between another hunk and this one, which comes after it.
+    public func unchangedLineCount(after previous: Hunk) -> Int {
+        // When a hunk only removes lines, git gives the number of the line before them.
+        let previousEnd = previous.newCount == 0 ? previous.newStart : previous.newStart + previous.newCount - 1
+        let firstLine = newCount == 0 ? newStart + 1 : newStart
+        return max(firstLine - previousEnd - 1, 0)
+    }
+
     /// How many lines away a line number is. Zero means it is inside this hunk.
     func distance(toLine line: Int) -> Int {
         let lastLine = newStart + max(newCount, 1) - 1

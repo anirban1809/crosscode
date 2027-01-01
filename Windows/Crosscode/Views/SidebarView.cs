@@ -52,8 +52,7 @@ public sealed class SidebarView : View
         return Ui.Column(0,
             list.Grows(),
             usage,
-            Ui.HorizontalLine(),
-            MakeButton("Settings", "gearshape", () => false, Model.OpenSettings).Margin(0, 10));
+            MakeButton("Settings", "gearshape", () => false, Model.OpenSettings).Margin(0, 0, 0, 10));
     }
 
     /// <summary>The pages of Settings. They take the place of the sessions or the files.</summary>
@@ -96,10 +95,11 @@ public sealed class SidebarView : View
 
     private static Button MakeButton(string title, string icon, Func<bool> isSelected, Action action)
     {
-        const double iconSize = 18;
         var isHovered = new State<bool>(false);
-        Stack content = Ui.Row(11, Ui.Icon(icon, iconSize).Foreground(Theme.Soft), Ui.Text(title).Grows());
-        Border background = Ui.Box(content, 7).Padding(8, 0).Sized(height: 36).TrackHover(isHovered);
+        Stack content = Ui.Row(SidebarColumns.Spacing,
+            Ui.Icon(icon, SidebarColumns.IconWidth).Foreground(Theme.Soft), Ui.Text(title).Grows());
+        Border background = Ui.Box(content, Layout.RowCorner).Padding(SidebarColumns.Icon, 0).Sized(height: 32)
+            .TrackHover(isHovered);
         background.Watch(box =>
         {
             ThemeColor normalColor = isHovered.Value ? Theme.Hover : Theme.Clear;
@@ -107,4 +107,13 @@ public sealed class SidebarView : View
         });
         return Buttons.Plain(background, action).Named(title);
     }
+}
+
+/// <summary>Where the icons and the titles in the sidebar start, so that they line up below each other.</summary>
+internal static class SidebarColumns
+{
+    public const double Icon = 8;
+    public const double IconWidth = 18;
+    public const double Spacing = 10;
+    public const double Title = Icon + IconWidth + Spacing;
 }

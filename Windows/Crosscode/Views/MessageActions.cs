@@ -3,39 +3,27 @@ using System.Windows.Threading;
 
 namespace Crosscode;
 
-/// <summary>A message with small buttons below it. They appear when the pointer is over the message.</summary>
-public sealed class MessageWithActions : View
+/// <summary>
+/// A message of the user with small buttons on its left. They appear when the pointer is over the message.
+/// Nothing else is ever in that place, so they need no space above or below the message.
+/// </summary>
+public sealed class UserMessageWithActions : View
 {
-    /// <param name="isAlwaysShown">Gives true when the buttons stay visible without the pointer.</param>
-    /// <param name="isHidden">Gives true while the message is not complete yet.</param>
-    /// <param name="onRewind">Null when the user can never go back to this message.</param>
     /// <param name="canRewind">Gives false while the user can't go back, for example because the agent works.</param>
-    public MessageWithActions(
-        Func<string> text, bool isUserMessage, UIElement message, Func<bool>? isAlwaysShown = null,
-        Func<bool>? isHidden = null, Action? onRewind = null, Func<bool>? canRewind = null)
+    public UserMessageWithActions(Func<string> text, UIElement message, Action onRewind, Func<bool> canRewind)
     {
         var isHovered = new State<bool>(false);
         var hasKeyboard = new State<bool>(false);
-        Button? rewindButton = null;
-        if (onRewind is not null)
-        {
-            rewindButton = Buttons.QuietIcon("arrow.uturn.backward", "Rewind to this message", onRewind);
-            rewindButton.ShownWhen(() => canRewind?.Invoke() ?? true);
-        }
-        Stack actions = Ui.Row(0, rewindButton, MakeCopyButton(text))
-            .Sized(height: Layout.MessageActionsHeight)
-            // Lines up the picture in the button with the text, not the edge of the button.
-            .Margin(isUserMessage ? 0 : -8, 0, 0, 0)
-            .Align(isUserMessage ? HorizontalAlignment.Right : HorizontalAlignment.Left);
+        Button rewindButton = Buttons.QuietIcon("arrow.uturn.backward", "Rewind to this message", onRewind);
+        rewindButton.ShownWhen(canRewind);
+        Stack actions = Ui.Row(0, rewindButton, AnswerActions.MakeCopyButton("Copy message", text))
+            .Align(vertical: VerticalAlignment.Center);
         actions.IsKeyboardFocusWithinChanged += (_, _) => hasKeyboard.Value = actions.IsKeyboardFocusWithin;
         actions.Opacity = 0;
         bool wasShown = false;
         actions.Watch(row =>
         {
-            bool isIncomplete = isHidden?.Invoke() ?? false;
-            // The Tab key must not stop at a button that can't be used yet.
-            row.IsEnabled = !isIncomplete;
-            bool isShown = !isIncomplete && (isHovered.Value || hasKeyboard.Value || (isAlwaysShown?.Invoke() ?? false));
+            bool isShown = isHovered.Value || hasKeyboard.Value;
             row.IsHitTestVisible = isShown;
             if (isShown != wasShown)
             {
@@ -46,14 +34,24 @@ public sealed class MessageWithActions : View
 
         // The options for selected text can reach over the buttons.
         Panel.SetZIndex(message, 1);
-        Child = Ui.Box(Ui.Column(0, message, actions)).Background(Theme.Clear).TrackHover(isHovered);
-        // The buttons take the place of the usual space above the next message. It is there even
-        // while they are hidden, so nothing moves when they appear.
-        this.Margin(0, 0, 0, -Layout.MessageSpacing);
+        Stack row = Ui.Row(6, actions, message).Align(HorizontalAlignment.Right);
+        Child = Ui.Box(row).Background(Theme.Clear).TrackHover(isHovered);
+    }
+}
+
+/// <summary>The button at the end of an answer, below everything that belongs to it.</summary>
+public sealed class AnswerActions : View
+{
+    /// <param name="reply">Gives the text of the reply. It is only needed after a click.</param>
+    public AnswerActions(Func<string> reply)
+    {
+        // Lines up the picture in the button with the text, not the edge of the button.
+        Child = MakeCopyButton("Copy reply", reply)
+            .Align(HorizontalAlignment.Left).Margin(-8, Layout.AnswerActionsSpacing, 0, 0);
     }
 
     /// <summary>Copies a message. Shows a check mark for a moment, because copying has no other visible result.</summary>
-    private static Button MakeCopyButton(Func<string> text)
+    internal static Button MakeCopyButton(string name, Func<string> text)
     {
         var isCopied = new State<bool>(false);
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
@@ -75,8 +73,8 @@ public sealed class MessageWithActions : View
             timer.Stop();
             timer.Start();
         });
-        button.Tip("Copy");
-        return button.Watch(shown => shown.Named(isCopied.Value ? "Copied" : "Copy message"));
+        button.Tip(name);
+        return button.Watch(shown => shown.Named(isCopied.Value ? "Copied" : name));
     }
 }
 

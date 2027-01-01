@@ -6,9 +6,8 @@ namespace Crosscode;
 /// <summary>One session in a list. A click opens it.</summary>
 public sealed class SessionRow : View
 {
-    /// <summary>The space that the row takes in a list.</summary>
-    public const double RowHeight = 50;
-
+    private const double OneLineHeight = 32;
+    private const double TwoLinesHeight = 48;
     private const double SubSessionIndent = 20;
 
     private readonly Func<ChatSession> session;
@@ -19,19 +18,23 @@ public sealed class SessionRow : View
 
     /// <summary>
     /// A sub-session stands further to the right, below its main session. The group items are
-    /// extra menu items, for a list that shows the user's groups.
+    /// extra menu items, for a list that shows the user's groups. Below a heading, the title lines up
+    /// with the one of the heading.
     /// </summary>
     public SessionRow(
-        Func<ChatSession> session, bool isSubSession = false, Func<IReadOnlyList<MenuItem>>? groupItems = null)
+        Func<ChatSession> session, bool isSubSession = false, Func<IReadOnlyList<MenuItem>>? groupItems = null,
+        bool isBelowHeading = false)
     {
         this.session = session;
         this.isSubSession = isSubSession;
         this.groupItems = groupItems;
 
         var isHovered = new State<bool>(false);
-        Stack content = Ui.Row(10, MakeStatusMark(), Ui.Column(3, MakeTitleLine(), MakeSummaryLine()).Grows());
-        content.VerticalAlignment = VerticalAlignment.Center;
-        Border background = Ui.Box(content, 7).Padding(5, 0, 9, 0).Sized(height: RowHeight).TrackHover(isHovered);
+        Dynamic summaryLine = Dynamic.When(() => HasSummary(Status), MakeSummaryLine);
+        Stack content = Ui.Column(2, MakeTitleLine(), summaryLine).Align(vertical: VerticalAlignment.Center);
+        Border background = Ui.Box(content, Layout.RowCorner)
+            .Padding(isBelowHeading ? SidebarColumns.Title : 10, 0, 10, 0).TrackHover(isHovered);
+        background.Watch(box => box.Height = HeightFor(Status));
         background.Watch(box =>
         {
             bool isSelected = Model.Page is AppPage.Session page && page.Id == session().Id;
@@ -47,18 +50,24 @@ public sealed class SessionRow : View
         Child = button;
     }
 
+    /// <summary>The space that the row takes in a list.</summary>
+    public static double HeightFor(SessionStatus status) => HasSummary(status) ? TwoLinesHeight : OneLineHeight;
+
+    /// <summary>
+    /// A session that is done only has its title. The others say what is going on, or what they wait for.
+    /// </summary>
+    private static bool HasSummary(SessionStatus status) => status != SessionStatus.Quiet;
+
     // MARK: Parts
 
     /// <summary>A small mark that says whether a session needs the user.</summary>
     private Border MakeStatusMark()
     {
-        // As high as the title, which puts the mark at the middle of its letters.
-        const double titleHeight = 18;
+        const double size = 12;
         Dynamic mark = Dynamic.Show(() => Status, MakeMark);
         mark.HorizontalAlignment = HorizontalAlignment.Center;
         mark.VerticalAlignment = VerticalAlignment.Center;
-        return Ui.Box(mark).Background(Theme.Clear).Sized(16, titleHeight)
-            .Align(vertical: VerticalAlignment.Top).Tip(() => Status.Label());
+        return Ui.Box(mark).Background(Theme.Clear).Sized(size, size).Tip(() => Status.Label());
     }
 
     private static FrameworkElement MakeMark(SessionStatus status)
@@ -79,22 +88,33 @@ public sealed class SessionRow : View
 
     private Stack MakeTitleLine()
     {
-        TextBlock title = Ui.Text("", 13).Watch(text => text.Text = session().Title);
-        TextBlock age = Ui.Text("", 12, Theme.Faint).Watch(text => text.Text = AgeText(session().UpdatedAt));
-        return Ui.Row(6, title.Grows(), age);
+        TextBlock title = Ui.Text("").Watch(text => text.Text = session().Title);
+        Dynamic end = Dynamic.Show<bool>(
+            () => HasSummary(Status),
+            hasSummary => hasSummary ? MakeStatusMark() : Ui.Row(8, MakeHomeViewIcon(), MakeAge()));
+        return Ui.Row(8, title.Grows(), end);
+    }
+
+    private TextBlock MakeAge()
+    {
+        return Ui.Text("", 12, Theme.Faint).Watch(text => text.Text = AgeText(session().UpdatedAt));
     }
 
     private Stack MakeSummaryLine()
     {
-        TextBlock summary = Ui.Text("", 11.5, Theme.Soft).Watch(text => text.Text = Summary);
-        // The list in the chat view only has chats, so there the icon would say nothing.
-        Dynamic homeViewIcon = Dynamic.When(() => Model.View == MainViewKind.Code, () =>
+        TextBlock summary = Ui.Text("", 12, Theme.Soft).Watch(text => text.Text = Summary);
+        return Ui.Row(8, summary.Grows(), MakeHomeViewIcon(), MakeAge());
+    }
+
+    /// <summary>The list in the chat view only has chats, so there the icon would say nothing.</summary>
+    private Dynamic MakeHomeViewIcon()
+    {
+        return Dynamic.When(() => Model.View == MainViewKind.Code, () =>
         {
             MainViewKind homeView = Model.HomeViewOf(session());
             Icon icon = Ui.Icon(homeView.Icon(), 13).Foreground(Theme.Faint);
             return Ui.Box(icon).Background(Theme.Clear).Tip($"Opens in the {homeView.Label().ToLowerInvariant()} view");
         });
-        return Ui.Row(6, summary.Grows(), homeViewIcon);
     }
 
     // MARK: What it says

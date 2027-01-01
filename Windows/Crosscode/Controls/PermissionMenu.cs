@@ -1,27 +1,26 @@
 namespace Crosscode;
 
-/// <summary>Chooses what the agent may do without asking first. Stands under the message box.</summary>
+/// <summary>What the agent may do without asking first, and what happens when the user chooses something else.</summary>
+/// <param name="Mode">
+/// What the user chose. It may not work with this agent, and then another one counts.
+/// </param>
+public sealed record PermissionChoice(
+    Func<SessionMode> SessionMode, Func<PermissionMode> Mode, Action<PermissionMode> OnChoose);
+
+/// <summary>Chooses what the agent may do without asking first. Stands in the message box.</summary>
 public sealed class PermissionMenu : View
 {
     public const string MenuName = "Permissions";
 
     private readonly Func<AgentChoice?> agent;
-    private readonly Func<SessionMode> sessionMode;
-    private readonly Func<PermissionMode> choice;
-    private readonly Action<PermissionMode> onChoose;
+    private readonly PermissionChoice choice;
 
-    /// <param name="choice">
-    /// What the user chose. It may not work with this agent, and then another one counts.
-    /// </param>
     public PermissionMenu(
-        Func<AgentChoice?> agent, Func<SessionMode> sessionMode, Func<PermissionMode> choice,
-        Action<PermissionMode> onChoose, bool opensAbove = false)
+        Func<AgentChoice?> agent, PermissionChoice choice, bool showsName = true, bool opensAbove = false)
     {
         this.agent = agent;
-        this.sessionMode = sessionMode;
         this.choice = choice;
-        this.onChoose = onChoose;
-        Stack label = Menus.Label(() => IconOf(CurrentMode()), () => CurrentMode().Label());
+        Stack label = Menus.Label(() => IconOf(CurrentMode()), () => showsName ? CurrentMode().Label() : "");
         Button button = Menus.MenuButton(MenuName, label, MakeItems, width: 400, opensAbove: opensAbove);
         Child = button
             .Tip(() => CurrentMode().Explanation(Harness()))
@@ -34,7 +33,7 @@ public sealed class PermissionMenu : View
 
     private HarnessKind Harness() => agent()?.Harness ?? HarnessKind.ClaudeCode;
 
-    private PermissionMode CurrentMode() => choice().Adjusted(Harness(), sessionMode());
+    private PermissionMode CurrentMode() => choice.Mode().Adjusted(Harness(), choice.SessionMode());
 
     private List<MenuItem> MakeItems()
     {
@@ -43,8 +42,8 @@ public sealed class PermissionMenu : View
         List<MenuItem> items = [];
         foreach (PermissionMode mode in PermissionModes.All)
         {
-            string? reasonUnavailable = mode.ReasonUnavailable(harness, sessionMode());
-            items.Add(new MenuItem(mode.Label(), () => onChoose(mode))
+            string? reasonUnavailable = mode.ReasonUnavailable(harness, choice.SessionMode());
+            items.Add(new MenuItem(mode.Label(), () => choice.OnChoose(mode))
             {
                 Details = reasonUnavailable ?? mode.Explanation(harness),
                 IsChosen = mode == currentMode,

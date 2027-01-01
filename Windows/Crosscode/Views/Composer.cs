@@ -1,12 +1,16 @@
 using System.Runtime.InteropServices;
 using System.Windows.Automation;
+using System.Windows.Media.Effects;
+using Microsoft.Win32;
 
 namespace Crosscode;
 
-/// <summary>The box where the user writes to the agent, with the model below it.</summary>
+/// <summary>The box where the user writes to the agent, with the permissions and the model below it.</summary>
 public sealed class Composer : View
 {
-    private const double CornerRadius = 18;
+    public const string AddMenuName = "Add to your message";
+
+    private const double CornerRadius = Layout.MessageBoxCorner;
     private const double TextSize = 14.5;
     private const int MaxLines = 10;
     private const double CommandListWidth = 460;
@@ -18,6 +22,8 @@ public sealed class Composer : View
     public required Bound<ValueList<DraftImage>> Images { get; init; }
     public required Func<string> Placeholder { get; init; }
     public required Func<AgentChoice?> Agent { get; init; }
+    /// <summary>Null where the user can't choose what the agent may do.</summary>
+    public PermissionChoice? Permissions { get; init; }
     /// <summary>Lines of code that the message is about.</summary>
     public Func<CodeSelection?> AttachedCode { get; init; } = () => null;
     /// <summary>Text from the conversation that the message is about.</summary>
@@ -72,19 +78,29 @@ public sealed class Composer : View
         fieldPlace.Cursor = Cursors.IBeam;
         // A click next to the text also starts typing.
         fieldPlace.MouseLeftButtonDown += (_, _) => field.Focus();
-        fieldPlace.Watch(place => place.Padding(20, HasAttachment() ? 2 : 18, 20, 0));
+        fieldPlace.Watch(place => place.Padding(Layout.CardMargin, HasAttachment() ? 2 : 16, Layout.CardMargin, 0));
 
         Stack parts = Ui.Column(14,
             Dynamic.Show(AttachedCode, code => code is null ? null : MakeCodePill(code)),
             Dynamic.Show(AttachedText, quote => quote is null ? null : MakeTextPill(quote)),
             Dynamic.When(() => !Images.Value.IsEmpty, () => new DraftImageRow(Images.Read, RemoveImage)),
             fieldPlace,
-            MakeButtons().Margin(12, 0, 12, 12));
+            // The plus sign lines up with the text, and the round button with the corner of the box.
+            MakeButtons().Margin(8, 0, 8, 8));
         Border box = Ui.Box(parts, CornerRadius).Background(Theme.Raised).Bordered();
         return Ui.Layers(
+            MakeShadow(),
             box,
             MakeDropHint().ShownWhen(() => isDraggingOver.Value),
             new ImageDropArea(isHovering => isDraggingOver.Value = isHovering, AddImages, AddPaths));
+    }
+
+    /// <summary>An effect on the box itself would also blur its text, so the shadow has a view of its own.</summary>
+    private static Border MakeShadow()
+    {
+        Border shadow = Ui.Box(null, CornerRadius).Background(Theme.Raised).IgnoringClicks();
+        shadow.Effect = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 4, Direction = 270, Opacity = 0.07 };
+        return shadow;
     }
 
     private bool HasAttachment()
@@ -457,25 +473,74 @@ public sealed class Composer : View
     {
         // Next to an open side panel, the box can be too narrow for all the names.
         var menus = new FirstThatFits(
-            MakeMenus(showsModel: true, showsEffort: true),
-            MakeMenus(showsModel: false, showsEffort: true),
-            MakeMenus(showsModel: false, showsEffort: false));
-        menus.HorizontalAlignment = HorizontalAlignment.Right;
-        return Ui.Row(10, menus.Grows(), MakeSendButton());
+            MakeMenus(showsModel: true, showsEffort: true, showsPermission: true),
+            MakeMenus(showsModel: true, showsEffort: false, showsPermission: true),
+            MakeMenus(showsModel: true, showsEffort: false, showsPermission: false),
+            MakeMenus(showsModel: false, showsEffort: false, showsPermission: false));
+        return Ui.Row(0, MakeAddMenu().Margin(0, 0, 2, 0), menus.Grows(), MakeSendButton().Margin(10, 0, 0, 0));
     }
 
-    private Stack MakeMenus(bool showsModel, bool showsEffort)
+    private Button MakeAddMenu()
     {
+        return Menus.MenuButton(
+            AddMenuName, Ui.Icon("plus", 16, 1.5), MakeAddItems, width: 270, opensAbove: OpensListsAbove)
+            .Tip(AddMenuName);
+    }
+
+    private List<MenuItem> MakeAddItems()
+    {
+        // The last two only work at the start of a message.
+        bool canStartWithName = Message.Value.Length == 0;
+        List<MenuItem> items =
+        [
+            new MenuItem("Pictures or files...", ChooseFiles) { Details = "You can also drop them here" },
+            new MenuItem("Command or skill", () => Message.Value = "/")
+            {
+                Details = "The same as typing /", IsEnabled = canStartWithName
+            }
+        ];
+        if (OnOpenPlugin is not null && Model.MentionSuggestionsFor("@").Any())
+        {
+            items.Add(new MenuItem("Plugin", () => Message.Value = "@")
+            {
+                Details = "The same as typing @", IsEnabled = canStartWithName
+            });
+        }
+        return items;
+    }
+
+    /// <summary>This window belongs to Windows.</summary>
+    private void ChooseFiles()
+    {
+        var dialog = new OpenFileDialog { Title = "Add pictures or files", Multiselect = true };
+        if (dialog.ShowDialog(Window.GetWindow(this)) == true)
+        {
+            DroppedContent.AcceptFiles(dialog.FileNames, AddImages, AddPaths);
+        }
+        StartTyping();
+    }
+
+    private Stack MakeMenus(bool showsModel, bool showsEffort, bool showsPermission)
+    {
+        FrameworkElement? permissionMenu = null;
+        if (Permissions is not null)
+        {
+            permissionMenu = new PermissionMenu(Agent, Permissions, showsPermission, opensAbove: OpensListsAbove)
+                // The agent already works with the mode it started with.
+                .EnabledWhen(() => !IsWorking());
+        }
         // After choosing a model, the user goes on writing. The search field of the list had the keyboard.
         var modelButton = new ModelButton(
             Agent, OnChooseAgent, showsModel, opensAbove: OpensListsAbove, onClose: StartTyping);
         var effortMenu = new EffortMenu(Agent, OnChooseAgent, showsEffort, opensAbove: OpensListsAbove);
         return Ui.Row(2,
+            permissionMenu,
+            Ui.Spacer(),
             modelButton.EnabledWhen(() => !IsWorking()),
             effortMenu.EnabledWhen(() => !IsWorking()));
     }
 
-    private UIElement MakeSendButton()
+    private Dynamic MakeSendButton()
     {
         return Dynamic.Show(IsWorking, isWorking => isWorking ? MakeStopButton() : MakeReadyButton());
     }
@@ -493,8 +558,8 @@ public sealed class Composer : View
         circle.Shows(IsReady, isReady =>
         {
             button.IsEnabled = isReady;
-            circle.Background(isReady ? Theme.Accent : Theme.Track);
-            circle.Foreground(isReady ? Theme.OnAccent : Theme.Faint);
+            circle.Background(isReady ? Theme.Ink : Theme.Track);
+            circle.Foreground(isReady ? Theme.OnInk : Theme.Faint);
         });
         // A disabled button does not notice the pointer, so the place around it shows the tip.
         Border place = Ui.Box(button).Background(Theme.Clear);

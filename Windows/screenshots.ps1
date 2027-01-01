@@ -91,6 +91,8 @@ Take 47 pluginVersions project hidden plugin-versions
 Take 48 settingsLanguages project hidden settings-languages
 Take 49 missingLanguage project hidden missing-language
 Take 50 installLanguage project hidden install-language
+Take 51 addMenu project hidden add-menu
+Take 52 shortTurns project hidden short-turns
 
 if ($failedPictures.Count -gt 0) {
     throw "These pictures could not be taken:`n$($failedPictures -join "`n")"

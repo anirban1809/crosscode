@@ -18,7 +18,7 @@ public sealed class PluginInChat : View
         this.use = use;
 
         Dynamic content = Dynamic.Show(() => (FindPlugin()?.Package, FindPlugin()?.Problem, FindRun()), _ => MakeContent());
-        Child = Ui.Box(Ui.Column(0, MakeHeading(), content), 12)
+        Child = Ui.Box(Ui.Column(0, MakeHeading(), content), Layout.CardCorner)
             .Bordered(Theme.Line).Named($"Plugin: {use.Name}");
     }
 

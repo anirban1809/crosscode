@@ -62,6 +62,8 @@ struct Screenshot {
                 overlays.requestedPopup = EffortMenu.name
             } else if scene == .permissions {
                 overlays.requestedPopup = PermissionMenu.name
+            } else if scene == .addMenu {
+                overlays.requestedPopup = Composer.addMenuName
             } else if scene == .rewind {
                 overlays.question = SampleData.rewindQuestion(model)
             } else if scene == .pluginInstall, let package = model.plugins.preview.package {

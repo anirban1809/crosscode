@@ -32,7 +32,7 @@ internal sealed class ChatItemView
     public static Dynamic Make(Func<ChatSession> session, State<ChatItem> item, ChatStatus status, bool isNew)
     {
         var maker = new ChatItemView(session, item, status, isNew);
-        Dynamic view = Dynamic.Show(maker.FindKey, _ => maker.MakeContent());
+        Dynamic view = Dynamic.Show(maker.FindKey, _ => maker.MakeEntry());
         view.Loaded += (_, _) => maker.isAnimated = Fades.AreOn;
         return view;
     }
@@ -55,6 +55,39 @@ internal sealed class ChatItemView
         }
     }
 
+    /// <summary>The entry itself, with a button below it when it ends an answer.</summary>
+    private UIElement? MakeEntry()
+    {
+        if (MakeContent() is not { } content)
+        {
+            return null;
+        }
+        if (item.Value.IsFromUser)
+        {
+            return content;
+        }
+        // The options for selected text can reach over the button.
+        Panel.SetZIndex(content, 1);
+        return Ui.Column(0, content, Dynamic.When(EndsFinishedAnswer, () => new AnswerActions(TextOfReply)));
+    }
+
+    /// <summary>An answer that the agent is still working on has no button yet.</summary>
+    private bool EndsFinishedAnswer()
+    {
+        bool isInProgress = status.IsWorking && status.LastItemId == itemId;
+        return !isInProgress && status.RepliesByEndOfAnswer.ContainsKey(itemId);
+    }
+
+    private string TextOfReply()
+    {
+        if (!status.RepliesByEndOfAnswer.TryGetValue(itemId, out Guid replyId))
+        {
+            return "";
+        }
+        ChatItem? reply = session().Items.FirstOrDefault(entry => entry.Id == replyId);
+        return reply?.Content is ChatItemContent.Agent message ? new ChecklistText(message.Text).OtherText : "";
+    }
+
     private UIElement? MakeContent()
     {
         switch (item.Value.Content)
@@ -75,6 +108,7 @@ internal sealed class ChatItemView
                 bool IsInProgress() => status.IsWorking && status.LatestItemId == itemId;
                 return new ToolList(
                     Latest<ChatItemContent.Tools, ValueList<ToolUse>>(tools => tools.Uses),
+                    () => session().Items.ChangedFilesByToolsNear(itemId), MakeFileLinks(),
                     IsInProgress, () => isAnimated);
             case ChatItemContent.Checklist:
                 return new ChecklistView(Latest<ChatItemContent.Checklist, Checklist>(list => list.List))
@@ -117,28 +151,26 @@ internal sealed class ChatItemView
 
     // MARK: Messages
 
-    private MessageWithActions MakeUserMessage()
+    private UserMessageWithActions MakeUserMessage()
     {
         Func<string> text = Latest<ChatItemContent.User, string>(message => message.Text);
-        Border bubble = Ui.Box(new MarkdownText(text, selection: MakeSelection(), isAsNarrowAsText: true), 18)
-            .Background(Theme.Bubble).Padding(18, 14)
-            .MaxWidth(UserColumnWidth).Align(HorizontalAlignment.Right);
-        return new MessageWithActions(
-            text, isUserMessage: true, bubble, onRewind: AskToRewind, canRewind: () => status.CanRewind);
+        Border bubble = Ui.Box(new MarkdownText(text, selection: MakeSelection(), isAsNarrowAsText: true), Layout.CardCorner)
+            .Background(Theme.Bubble).Padding(Layout.CardMargin, 11)
+            .MaxWidth(UserColumnWidth).Shrinks();
+        return new UserMessageWithActions(text, bubble, AskToRewind, () => status.CanRewind);
     }
 
-    private MessageWithActions MakeAgentMessage()
+    private MarkdownText MakeAgentMessage()
     {
         // A checklist in the text moves to its own entry once the message is complete.
         Func<string> text = Latest<ChatItemContent.Agent, string>(message => new ChecklistText(message.Text).OtherText);
-        var fileLinks = new MarkdownFileLinks(
-            () => Model.FileNames[sessionId], link => Model.OpenFile(link, sessionId));
-        var message = new MarkdownText(
-            text, selection: MakeSelection(), fileLinks: fileLinks, isAnimated: () => isAnimated);
-        return new MessageWithActions(
-            text, isUserMessage: false, message,
-            isAlwaysShown: () => status.LatestReplyId == itemId,
-            isHidden: () => status.IsWorking && status.LatestItemId == itemId);
+        return new MarkdownText(
+            text, selection: MakeSelection(), fileLinks: MakeFileLinks(), isAnimated: () => isAnimated);
+    }
+
+    private MarkdownFileLinks MakeFileLinks()
+    {
+        return new MarkdownFileLinks(() => Model.FileNames[sessionId], link => Model.OpenFile(link, sessionId));
     }
 
     /// <summary>What the user selected in this message, and what they can do with it.</summary>
@@ -167,7 +199,7 @@ internal sealed class ChatItemView
     {
         Icon sign = Ui.Icon("exclamationmark.triangle.fill", 15).Foreground(Theme.Bad)
             .Margin(0, 2, 0, 0).Align(vertical: VerticalAlignment.Top);
-        return Ui.Row(9, sign, Ui.Paragraph(text).Selectable().Grows());
+        return Ui.Row(9, sign, Ui.Paragraph(text, 13).Selectable().Grows());
     }
 
     // MARK: What a message is about
@@ -217,7 +249,9 @@ internal sealed class ChatItemView
                 Ui.Text($"and {lines.Count - maxVisibleLines} more lines", 12.5, Theme.Soft).Margin(0, 4, 0, 0));
         }
         Border card = Ui.Box(
-                Ui.Column(0, title.Sized(height: 42).Margin(16, 0), Ui.HorizontalLine(), code.Margin(16, 16)), 12)
+                Ui.Column(0, title.Sized(height: 40).Margin(Layout.CardMargin, 0), Ui.HorizontalLine(),
+                    code.Margin(Layout.CardMargin, 12)),
+                Layout.CardCorner)
             .Background(Theme.CodeBlock).Bordered(Theme.Line);
         return new RightColumn(UserColumnWidth) { Child = card };
     }
@@ -247,9 +281,14 @@ internal sealed class ChatItemView
             return Ui.Text("No files changed.", 13, Theme.Soft);
         }
         string title = files.Count == 1 ? "1 file changed" : $"{files.Count} files changed";
-        Stack rows = Ui.Column(12,
-            Ui.Row(8, Ui.Text(title).Weight(FontWeights.Medium), Ui.Spacer(), new ChangeCounts(() => files)));
-        foreach (ChangedFile file in files.Take(maxShownFiles))
+        var isHovered = new State<bool>(false);
+        Stack rows = Ui.Column(10, new FirstThatFits(
+            MakeChangesHeader(title, files, isHovered, showsFolder: true, showsCounts: true),
+            MakeChangesHeader(title, files, isHovered, showsFolder: false, showsCounts: true),
+            MakeChangesHeader(title, files, isHovered, showsFolder: false, showsCounts: false)));
+        // A single file fits in the first line, so it needs no list.
+        ValueList<ChangedFile> listedFiles = files.Count == 1 ? [] : files;
+        foreach (ChangedFile file in listedFiles.Take(maxShownFiles))
         {
             var path = new MiddleTrimmedText(() => file.Path, 12.5, Theme.Soft);
             rows.Children.Add(Ui.Row(8,
@@ -260,8 +299,31 @@ internal sealed class ChatItemView
         {
             rows.Children.Add(Ui.Text($"and {files.Count - maxShownFiles} more", color: Theme.Soft));
         }
-        Border card = Ui.Box(rows, 12).Bordered(Theme.Line).Background(Theme.Clear).Padding(Layout.CardMargin, 18);
-        return Buttons.Plain(card, () => Model.ShowChanges()).Named(title);
+        Border card = Ui.Box(rows, Layout.CardCorner).Bordered(Theme.Line).Background(Theme.Clear)
+            .Padding(Layout.CardMargin, 12).TrackHover(isHovered);
+        return Buttons.Plain(card, () => Model.ShowChanges()).Named($"{title}. Review");
+    }
+
+    private static Stack MakeChangesHeader(
+        string title, ValueList<ChangedFile> files, State<bool> isHovered, bool showsFolder, bool showsCounts)
+    {
+        const double height = 26;
+        // The whole card is the button. This only shows what a click does.
+        TextBlock review = Ui.Text("Review", 13).Weight(FontWeights.Medium).Align(vertical: VerticalAlignment.Center);
+        Border label = Ui.Box(review, height / 2).Padding(12, 0).Sized(height: height)
+            .Watch(box => box.Background(isHovered.Value ? Theme.Selected : Theme.Bubble));
+        TextBlock? fileName = null;
+        if (files.Count == 1)
+        {
+            string path = files[0].Path;
+            fileName = Ui.CodeText(showsFolder ? path : FileTree.NameOf(path), 12.5, Theme.Soft).Shrinks();
+        }
+        return Ui.Row(10,
+            Ui.Text(title, 13).Weight(FontWeights.Medium),
+            fileName,
+            showsCounts ? new ChangeCounts(() => files) : null,
+            Ui.Spacer(),
+            label);
     }
 
     private Stack MakeCheck(CheckResult check)

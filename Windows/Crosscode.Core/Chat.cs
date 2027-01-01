@@ -71,6 +71,18 @@ public sealed record ChatItem(ChatItemContent Content)
     /// <summary>True when this entry says that the work stopped before it was done.</summary>
     public bool IsProblem => Content is ChatItemContent.Problem or ChatItemContent.SignInNeeded;
 
+    /// <summary>True for a message of the user, and for what it is about, such as pictures or lines of code.</summary>
+    public bool IsFromUser => Content is ChatItemContent.User or ChatItemContent.Images or ChatItemContent.Code
+        or ChatItemContent.OpenFile or ChatItemContent.Quote;
+
+    /// <summary>
+    /// True when this entry is not a part of what the agent answers. Notices are about what the user did.
+    /// </summary>
+    internal bool EndsAnswer => IsFromUser || Content is ChatItemContent.Notice or ChatItemContent.Plugin;
+
+    /// <summary>Edits after this entry belong to another list of changes.</summary>
+    internal bool EndsEdits => Content is ChatItemContent.User or ChatItemContent.Changes;
+
     /// <summary>True when this entry says that another agent took over.</summary>
     internal bool IsSwitchNotice
     {
@@ -306,6 +318,108 @@ public static class ChatItems
             result = result.Apply(new ChatEvent.ChecklistChanged(message.Checklist), ref isMessageOpen);
         }
         return result;
+    }
+
+    /// <summary>
+    /// The entries where the user starts to speak. What a message is about comes before the message itself,
+    /// so this can also be a picture or a quote.
+    /// </summary>
+    public static HashSet<Guid> StartsOfTurns(this ValueList<ChatItem> items)
+    {
+        HashSet<Guid> starts = [];
+        bool isInUserMessage = false;
+        foreach (ChatItem item in items)
+        {
+            if (item.IsFromUser && !isInUserMessage)
+            {
+                starts.Add(item.Id);
+            }
+            // Two messages in a row are two turns.
+            isInUserMessage = item.IsFromUser && item.Content is not ChatItemContent.User;
+        }
+        return starts;
+    }
+
+    /// <summary>
+    /// The last reply of each answer, by the last entry of that answer. That can be the reply itself, or
+    /// something that comes after it, such as the list of changes.
+    /// </summary>
+    public static ValueMap<Guid, Guid> RepliesByEndOfAnswer(this ValueList<ChatItem> items)
+    {
+        Dictionary<Guid, Guid> replies = [];
+        Guid? latestReply = null;
+        for (int i = 0; i < items.Count; i++)
+        {
+            ChatItem item = items[i];
+            if (item.EndsAnswer)
+            {
+                latestReply = null;
+                continue;
+            }
+            if (item.Content is ChatItemContent.Agent)
+            {
+                latestReply = item.Id;
+            }
+            bool isLastOfAnswer = i == items.Count - 1 || items[i + 1].EndsAnswer;
+            if (isLastOfAnswer && latestReply is { } reply)
+            {
+                replies[item.Id] = reply;
+            }
+        }
+        return replies.ToValueMap();
+    }
+
+    /// <summary>
+    /// How much each file changed, by the id of the tool that edited it. The numbers come from the next
+    /// list of changes, which counts all edits of a file together, so only the last edit of each file gets them.
+    /// </summary>
+    /// <param name="itemId">The entry with the tools.</param>
+    public static ValueMap<string, ChangedFile> ChangedFilesByToolsNear(this ValueList<ChatItem> items, Guid itemId)
+    {
+        if (items.IndexWhere(item => item.Id == itemId) is not { } index)
+        {
+            return ValueMap<string, ChangedFile>.Empty;
+        }
+        int end = index;
+        while (end < items.Count && !items[end].EndsEdits)
+        {
+            end += 1;
+        }
+        if (end == items.Count || items[end].Content is not ChatItemContent.Changes { Files: { IsEmpty: false } files })
+        {
+            return ValueMap<string, ChangedFile>.Empty;
+        }
+        int start = index;
+        while (start > 0 && !items[start - 1].EndsEdits)
+        {
+            start -= 1;
+        }
+
+        Dictionary<string, ChangedFile> result = [];
+        HashSet<string> foundPaths = [];
+        for (int i = end - 1; i >= start; i--)
+        {
+            if (items[i].Content is not ChatItemContent.Tools tools)
+            {
+                continue;
+            }
+            foreach (ToolUse tool in tools.Uses.Reverse())
+            {
+                if (tool.Kind != ToolUseKind.Edit || tool.Status != ToolUseStatus.Done)
+                {
+                    continue;
+                }
+                string[] words = tool.Title.Split([' ', '\t', '\n', ',', ':'], StringSplitOptions.RemoveEmptyEntries);
+                List<ChangedFile> editedFiles =
+                    files.Where(file => words.Contains(FileTree.NameOf(file.Path))).ToList();
+                // With more than one, it is not clear which file the numbers are for.
+                if (editedFiles.Count == 1 && foundPaths.Add(editedFiles[0].Path))
+                {
+                    result[tool.Id] = editedFiles[0];
+                }
+            }
+        }
+        return result.ToValueMap();
     }
 
     /// <summary>

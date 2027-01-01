@@ -13,10 +13,10 @@ public sealed class ChecklistView : View
     public ChecklistView(Func<Checklist> checklist)
     {
         Stack title = Ui.Row(8,
-            Ui.Text("Checklist").Weight(FontWeights.Medium), Ui.Spacer(), MakeCount(checklist));
-        Stack rows = Ui.Column(10);
+            Ui.Text("Checklist", 13).Weight(FontWeights.Medium), Ui.Spacer(), MakeCount(checklist));
+        Stack rows = Ui.Column(8);
         rows.ForEach(() => PlaceItems(checklist()), item => item.Index, MakeRow);
-        Child = Ui.Box(Ui.Column(14, title, rows), 12).Bordered(Theme.Line).Padding(Layout.CardMargin, 18);
+        Child = Ui.Box(Ui.Column(12, title, rows), Layout.CardCorner).Bordered(Theme.Line).Padding(Layout.CardMargin, 14);
     }
 
     private static List<PlacedItem> PlaceItems(Checklist checklist)
@@ -51,7 +51,7 @@ public sealed class ChecklistView : View
             return newMark;
         }).Sized(MarkSize, MarkSize).Margin(0, 2, 0, 0).Align(vertical: VerticalAlignment.Top);
 
-        TextBlock title = Ui.Paragraph("").Selectable().Watch(text =>
+        TextBlock title = Ui.Paragraph("", 13).Selectable().Watch(text =>
         {
             ChecklistItem shown = item.Value.Item;
             text.Text = shown.Title;

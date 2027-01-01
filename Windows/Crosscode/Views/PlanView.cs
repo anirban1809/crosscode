@@ -6,7 +6,6 @@ namespace Crosscode;
 internal sealed class PlanView : View
 {
     private const double SecondsBetweenSteps = 0.08;
-    private const double CornerRadius = 12;
 
     private sealed record PlacedStep(int Number, Step Step, bool IsCurrent);
 
@@ -16,9 +15,9 @@ internal sealed class PlanView : View
     public PlanView(Func<ChatSession> session, Func<CodingTask> plan, bool isAnimated)
     {
         sessionId = session().Id;
-        TextBlock title = Ui.Text("", 14).Weight(FontWeights.SemiBold).Watch(text => text.Text = plan().Title);
+        TextBlock title = Ui.Text("", 13.5).Weight(FontWeights.SemiBold).Watch(text => text.Text = plan().Title);
         TextBlock progress = Ui.Text("", 13, Theme.Soft).Watch(text => text.Text = ProgressOf(plan()));
-        Stack header = Ui.Row(8, title.Grows(), progress).Sized(height: 54).Margin(Layout.CardMargin, 0);
+        Stack header = Ui.Row(8, title.Grows(), progress).Sized(height: 48).Margin(Layout.CardMargin, 0);
 
         Stack steps = Ui.Column(0);
         steps.ForEach(
@@ -29,8 +28,9 @@ internal sealed class PlanView : View
         // The background of the current step may not stick out of the round corners.
         var clipped = new Border { Child = Ui.Column(0, header, steps) };
         clipped.SizeChanged += (_, change) =>
-            clipped.Clip = new RectangleGeometry(new Rect(change.NewSize), CornerRadius - 1, CornerRadius - 1);
-        Child = Ui.Box(clipped, CornerRadius).Bordered(Theme.Line);
+            clipped.Clip = new RectangleGeometry(
+                new Rect(change.NewSize), Layout.CardCorner - 1, Layout.CardCorner - 1);
+        Child = Ui.Box(clipped, Layout.CardCorner).Bordered(Theme.Line);
     }
 
     private static string ProgressOf(CodingTask plan)
@@ -67,7 +67,7 @@ internal sealed class PlanView : View
         Stack content = Ui.Row(14,
             circle.Align(vertical: VerticalAlignment.Top),
             Ui.Column(6, title, goal, buttons).Align(vertical: VerticalAlignment.Top).Grows());
-        Border background = Ui.Box(content).Padding(Layout.CardMargin, 18)
+        Border background = Ui.Box(content).Padding(Layout.CardMargin, 14)
             .Watch(box => box.Background(placed.Value.IsCurrent ? Theme.Note : Theme.Clear));
         return Ui.Column(0, Ui.HorizontalLine(), background);
     }

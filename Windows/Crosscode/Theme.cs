@@ -39,7 +39,7 @@ public static class Theme
 {
     public static readonly ThemeColor Window = new(nameof(Window));
     public static readonly ThemeColor Sidebar = new(nameof(Sidebar));
-    /// <summary>The green of the app icon. Only used very faintly, behind everything else.</summary>
+    /// <summary>The green of the app icon in most schemes. Only used very faintly, behind everything else.</summary>
     public static readonly ThemeColor Tint = new(nameof(Tint));
     public static readonly ThemeColor Raised = new(nameof(Raised));
     public static readonly ThemeColor Bubble = new(nameof(Bubble));
@@ -83,6 +83,8 @@ public static class Theme
     public static readonly ThemeColor TerminalWhite = new(nameof(TerminalWhite));
     public static readonly ThemeColor TerminalBrightWhite = new(nameof(TerminalBrightWhite));
     public static readonly ThemeColor Clear = new(nameof(Clear));
+    /// <summary>The names of files that open with a click.</summary>
+    public static readonly ThemeColor Link = BlueIcon;
 
     /// <summary>For the parts of the context meter, in this order.</summary>
     public static readonly ThemeColor[] MeterColors =

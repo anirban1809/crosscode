@@ -29,7 +29,7 @@ public static class Inputs
         {
             hint.VerticalAlignment = VerticalAlignment.Center;
         }
-        Border box = Ui.Box(Ui.Layers(hint, field.Named(label)), 8)
+        Border box = Ui.Box(Ui.Layers(hint, field.Named(label)), Layout.RowCorner)
             .Bordered().Padding(12, hasManyLines ? 10 : 0).MinHeight(38);
         box.Background = Brushes.Transparent;
         box.Cursor = Cursors.IBeam;
@@ -117,7 +117,8 @@ public static class Inputs
         foreach (T choice in choices)
         {
             TextBlock text = Ui.Text(title(choice), 13).Align(HorizontalAlignment.Center, VerticalAlignment.Center);
-            Border background = Ui.Box(text, 6).Padding(14, 0).Sized(height: height - edge * 2);
+            double innerHeight = height - edge * 2;
+            Border background = Ui.Box(text, innerHeight / 2).Padding(14, 0).Sized(height: innerHeight);
             background.Watch(box =>
             {
                 bool isSelected = EqualityComparer<T>.Default.Equals(choice, selection.Value);
@@ -127,7 +128,7 @@ public static class Inputs
             });
             bar.Children.Add(Buttons.Plain(background, () => selection.Value = choice).Named(title(choice)));
         }
-        return Ui.Box(bar, 9).Background(Theme.Track).Padding(edge, edge).Named(name);
+        return Ui.Box(bar, height / 2).Background(Theme.Track).Padding(edge, edge).Named(name);
     }
 
     public static Button Switch(string name, Bound<bool> isOn)
@@ -185,7 +186,7 @@ public static class Inputs
         TextBlock number = Ui.Text("").Sized(width: 48);
         number.TextAlignment = TextAlignment.Center;
         number.Watch(shown => shown.Text = size.Value.ToString("0.##", CultureInfo.CurrentCulture) + unit);
-        return Ui.Box(Ui.Row(0, minus, number, plus), 8).Bordered().Sized(height: 34).Named(name);
+        return Ui.Box(Ui.Row(0, minus, number, plus), Layout.RowCorner).Bordered().Sized(height: 34).Named(name);
     }
 
     /// <summary>Turns while the app is busy.</summary>

@@ -217,7 +217,8 @@ internal static class DroppedContent
         System.Media.SystemSounds.Beep.Play();
     }
 
-    private static void AcceptFiles(
+    /// <summary>Pictures are sent along with the message, and of other files only the path.</summary>
+    public static void AcceptFiles(
         string[] files, Action<IReadOnlyList<DroppedImage>> onImages, Action<IReadOnlyList<string>> onOtherFiles)
     {
         List<DroppedImage> images = [];

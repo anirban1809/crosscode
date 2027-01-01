@@ -165,7 +165,7 @@ public static class AppSettings
     /// <summary>Whether the sidebar shows the usage of each agent, and not only the average.</summary>
     public static bool ShowsEachAgent
     {
-        get => File.Read(true);
+        get => File.Read(false);
         set => File.Save(value);
     }
 

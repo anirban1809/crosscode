@@ -12,6 +12,17 @@
         </Setter>
     </Style>
 
+    <!-- The same around a button with half circles at its ends. -->
+    <Style x:Key="RoundKeyboardFocus">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Border Margin="-2" CornerRadius="19" BorderThickness="2" BorderBrush="{DynamicResource Good}" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- A button without any look of its own. -->
     <Style x:Key="PlainButton" TargetType="ButtonBase">
         <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
@@ -40,6 +51,7 @@
     <Style x:Key="MainButton" TargetType="ButtonBase" BasedOn="{StaticResource PlainButton}">
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource RoundKeyboardFocus}" />
         <Setter Property="Height" Value="34" />
         <Setter Property="Padding" Value="16,0" />
         <Setter Property="Background" Value="{DynamicResource Raised}" />
@@ -49,7 +61,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ButtonBase">
                     <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="17"
                             Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
@@ -88,7 +100,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ButtonBase">
-                    <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                    <Border Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                 </ControlTemplate>

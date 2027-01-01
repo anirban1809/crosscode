@@ -166,10 +166,11 @@ struct MenuLabel: View {
             if let icon {
                 Image(systemName: icon).font(.system(size: 12))
             }
+            // Where there is no room for the title, there is none for the arrow either.
             if !title.isEmpty {
                 Text(title)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
             }
-            Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
         }
     }
 }

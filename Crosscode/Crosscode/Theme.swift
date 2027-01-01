@@ -39,6 +39,8 @@ enum Theme {
     static var addedRow: Color { return colors.addedRow }
     static var removedRow: Color { return colors.removedRow }
     static var good: Color { return colors.good }
+    /// The name of a file that a click opens.
+    static var link: Color { return colors.blueIcon }
     static var bad: Color { return colors.bad }
 
     static var lineNumber: Color { return colors.lineNumber }
@@ -100,21 +102,24 @@ struct MainButtonStyle: ButtonStyle {
     /// For a main action that deletes something.
     var isDestructive = false
     @Environment(\.isEnabled) private var isEnabled
+    private let height: CGFloat = 34
+    /// Half circles at the ends. A Capsule draws its thin border with small gaps there.
+    private var shape: RoundedRectangle { return RoundedRectangle(cornerRadius: height / 2, style: .circular) }
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 13, weight: .medium))
             .lineLimit(1)
             .padding(.horizontal, 16)
-            .frame(height: 34)
+            .frame(height: height)
             .foregroundStyle(isPrimary ? Theme.onInk : Theme.ink)
-            .background(background, in: RoundedRectangle(cornerRadius: 8))
+            .background(background, in: shape)
             .overlay {
                 if !isPrimary {
-                    RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.border)
+                    shape.strokeBorder(Theme.border)
                 }
             }
-            .contentShape(RoundedRectangle(cornerRadius: 8))
+            .contentShape(shape)
             .opacity(opacity(isPressed: configuration.isPressed))
     }
 
@@ -145,8 +150,8 @@ struct QuietButtonStyle: ButtonStyle {
             .padding(.horizontal, 8)
             .frame(minWidth: 30, minHeight: 30)
             .foregroundStyle(Theme.soft)
-            .background(isHovered ? Theme.hover : Color.clear, in: RoundedRectangle(cornerRadius: 6))
-            .contentShape(RoundedRectangle(cornerRadius: 6))
+            .background(isHovered ? Theme.hover : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(RoundedRectangle(cornerRadius: 8))
             .opacity(isEnabled ? 1 : 0.4)
             .onHover { isHovered = $0 }
     }
@@ -253,7 +258,7 @@ struct BorderedField: View {
             .padding(.horizontal, 12)
             .padding(.vertical, maxLines > 1 ? 10 : 0)
             .frame(minHeight: 38, maxHeight: maxLines > 1 ? nil : 38)
-            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.border) }
+            .overlay { RoundedRectangle(cornerRadius: Layout.rowCorner).strokeBorder(Theme.border) }
             .accessibilityLabel(label)
             .accessibilityHint(example)
     }

@@ -9,18 +9,27 @@ enum Layout {
     /// Chats, pages and the message box all use this width.
     static let columnWidth: CGFloat = 760
     static let columnMargin: CGFloat = 36
-    /// The empty space between two messages.
-    static let messageSpacing: CGFloat = 28
-    /// The space below a message that has buttons. It is higher than the buttons, so that they
-    /// touch neither the message nor what comes after it.
-    static let messageActionsHeight: CGFloat = 44
+    /// The empty space between two entries of a chat, such as a list of actions and a reply.
+    /// It is too small for buttons, so those of a message are never in it.
+    static let messageSpacing: CGFloat = 22
+    /// The space above a message of the user. It is larger, so that each question and its answer look like one part.
+    static let turnSpacing: CGFloat = 32
+    /// The space between a message and what it is about, such as pictures or lines of code.
+    static let attachmentSpacing: CGFloat = 8
+    /// The space above the button at the end of an answer. The button also has some space inside it.
+    static let answerActionsSpacing: CGFloat = 4
     static let sheetWidth: CGFloat = 540
     static let sheetMargin: CGFloat = 28
     /// The space inside cards, and around the text in the changes.
-    static let cardMargin: CGFloat = 20
+    static let cardMargin: CGFloat = 16
     static let sidePanelMargin: CGFloat = 24
 
-    static let sidebarWidth = 312.0
+    /// The round corners of rows in a list, of cards and blocks of code, and of the message box.
+    static let rowCorner: CGFloat = 10
+    static let cardCorner: CGFloat = 14
+    static let messageBoxCorner: CGFloat = 24
+
+    static let sidebarWidth = 290.0
     static let sidebarRange = 230.0...400.0
     /// In a small window, the sidebar leaves more room for the chat.
     static let largestSidebarShare = 0.3

@@ -33,6 +33,17 @@ import Testing
         #expect(files[1].isBinary)
     }
 
+    @Test func countsTheLinesBetweenHunks() {
+        let first = Hunk(id: "a#0", newStart: 8, newCount: 7, lines: [])
+        let second = Hunk(id: "a#1", newStart: 35, newCount: 15, lines: [])
+        #expect(second.unchangedLineCount(after: first) == 20)
+        // These two only remove lines, so git gives the numbers of the lines before them.
+        let removal = Hunk(id: "a#2", newStart: 60, newCount: 0, lines: [])
+        let next = Hunk(id: "a#3", newStart: 61, newCount: 2, lines: [])
+        #expect(removal.unchangedLineCount(after: second) == 11)
+        #expect(next.unchangedLineCount(after: removal) == 0)
+    }
+
     @Test func putsNotesBesideTheNearestHunk() {
         let first = Hunk(id: "a#0", newStart: 1, newCount: 5, lines: [])
         let second = Hunk(id: "a#1", newStart: 40, newCount: 5, lines: [])

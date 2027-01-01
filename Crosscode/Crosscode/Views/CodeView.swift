@@ -56,6 +56,9 @@ private struct NewThread: View {
                 images: $model.newSession.images,
                 placeholder: placeholder,
                 agent: model.newSessionAgent,
+                permissions: PermissionChoice(
+                    sessionMode: model.newSessionMode, mode: model.newSessionPermissionMode,
+                    onChoose: { model.newSession.permissionMode = $0 }),
                 attachedCode: model.attachedCode,
                 attachedText: model.newSession.handoff?.quote,
                 // Otherwise the keyboard stays in the code, so that copying selected lines works.
@@ -84,10 +87,6 @@ private struct NewThread: View {
     private func choices(showsBranch: Bool, showsWorkPlace: Bool) -> some View {
         let project = model.project(code.place?.projectID)
         return HStack {
-            PermissionMenu(
-                agent: model.newSessionAgent, sessionMode: model.newSessionMode,
-                choice: model.newSessionPermissionMode, opensAbove: true,
-                onChoose: { model.newSession.permissionMode = $0 })
             Spacer(minLength: 0)
             BranchMenu(project: project, opensAbove: true, showsName: showsBranch)
             WorkPlaceMenu(project: project, opensAbove: true, showsName: showsWorkPlace)

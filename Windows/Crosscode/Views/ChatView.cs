@@ -47,7 +47,7 @@ public sealed class ChatView : View
         Panel.SetZIndex(messages, 1);
         Stack content = Ui.Column(Layout.MessageSpacing, messages, MakeEnd());
         Border margins = Ui.Box(content)
-            .Padding(Layout.ColumnMargin, 32)
+            .Padding(Layout.ColumnMargin, 20, Layout.ColumnMargin, 28)
             .MaxWidth(Layout.ColumnWidth + Layout.ColumnMargin * 2);
         Child = new ChatScroller(margins, messages);
 
@@ -98,8 +98,24 @@ public sealed class ChatView : View
         Guid id = item.Value.Id;
         bool isNew = !earlierMessages.Contains(id);
         Dynamic view = ChatItemView.Make(session, item, status, isNew);
+        bool isFromUser = item.Value.IsFromUser;
+        view.Watch(shown => shown.Margin(0, isFromUser ? ExtraSpaceAbove(id) : 0, 0, 0));
         // The options for selected text can reach over the next message.
         return view.Watch(shown => Panel.SetZIndex(shown, Model.SelectedText[sessionId]?.ItemId == id ? 1 : 0));
+    }
+
+    /// <summary>
+    /// What comes on top of the space between all entries, for an entry of the user.
+    /// It is negative for entries that belong closer together.
+    /// </summary>
+    private double ExtraSpaceAbove(Guid id)
+    {
+        if (status.FirstItemId == id)
+        {
+            return 0;
+        }
+        double space = status.StartsOfTurns.Contains(id) ? Layout.TurnSpacing : Layout.AttachmentSpacing;
+        return space - Layout.MessageSpacing;
     }
 
     // MARK: After the last message
@@ -147,7 +163,7 @@ public sealed class ChatView : View
         {
             lastActivity = Model.VisibleActivityOf(sessionId) ?? lastActivity;
             return lastActivity;
-        }, Ui.NormalTextSize, Theme.Soft);
+        }, 13, Theme.Soft);
         return Ui.Column(8, progress, Ui.Row(9, Inputs.Spinner(), activity.Shrinks()).Sized(height: 20));
     }
 
@@ -183,7 +199,7 @@ public sealed class ChatView : View
         var isHovered = new State<bool>(false);
         Icon arrow = Ui.Icon("arrow.turn.down.right", 12).Foreground(Theme.Soft)
             .Margin(0, 4, 0, 0).Align(vertical: VerticalAlignment.Top);
-        Border box = Ui.Box(Ui.Row(9, arrow, Ui.Paragraph(suggestion).Shrinks()), 10)
+        Border box = Ui.Box(Ui.Row(9, arrow, Ui.Paragraph(suggestion).Shrinks()), Layout.RowCorner)
             .Bordered().Padding(14, 9).TrackHover(isHovered)
             .Watch(view => view.Background(isHovered.Value ? Theme.Hover : Theme.Raised));
         Button button = Buttons.Plain(box, () => Model.UseSuggestion(suggestion, sessionId))
@@ -203,15 +219,31 @@ internal sealed class ChatStatus : Observable
     public bool CanRewind { get => Get(field); private set => Set(ref field, value); }
     /// <summary>The last entry that is not a plugin.</summary>
     public Guid? LatestItemId { get => Get(field); private set => Set(ref field, value); }
-    /// <summary>The newest reply shows its copy button without the pointer, so that people know it exists.</summary>
-    public Guid? LatestReplyId { get => Get(field); private set => Set(ref field, value); }
+    public Guid? FirstItemId { get => Get(field); private set => Set(ref field, value); }
+    /// <summary>The last entry of any kind.</summary>
+    public Guid? LastItemId { get => Get(field); private set => Set(ref field, value); }
+    /// <summary>The entries where the user starts to speak.</summary>
+    public HashSet<Guid> StartsOfTurns { get => Get(field); private set => Set(ref field, value); } = [];
+    /// <summary>The last reply of each answer, by the last entry of that answer.</summary>
+    public ValueMap<Guid, Guid> RepliesByEndOfAnswer { get => Get(field); private set => Set(ref field, value); }
+        = ValueMap<Guid, Guid>.Empty;
+    /// <summary>What StartsOfTurns has, to compare with. Reading that would make the chat wait for itself.</summary>
+    private HashSet<Guid> latestStarts = [];
 
     public void Update(ChatSession session, AppModel model)
     {
         IsWorking = model.IsWorking(session.Id);
         CanRewind = model.CanRewind(session);
         LatestItemId = session.Items.LatestMessage()?.Id;
-        // Set only once, because every message looks at it again when it changes.
-        LatestReplyId = session.Items.LastOrDefault(item => item.Content is ChatItemContent.Agent)?.Id;
+        FirstItemId = session.Items.FirstOrDefault()?.Id;
+        LastItemId = session.Items.LastOrDefault()?.Id;
+        RepliesByEndOfAnswer = session.Items.RepliesByEndOfAnswer();
+        // Set only when it is different, because every message of the user looks at it again then.
+        HashSet<Guid> starts = session.Items.StartsOfTurns();
+        if (!starts.SetEquals(latestStarts))
+        {
+            latestStarts = starts;
+            StartsOfTurns = starts;
+        }
     }
 }

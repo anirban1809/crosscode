@@ -1,65 +1,78 @@
 import CrosscodeCore
 import SwiftUI
 
-/// A message with small buttons below it. They appear when the pointer is over the message.
-struct MessageWithActions<Message: View>: View {
+/// A message of the user with small buttons on its left. They appear when the pointer is over the message.
+/// Nothing else is ever in that place, so they need no space above or below the message.
+struct UserMessageWithActions<Message: View>: View {
     var text: String
-    var isUserMessage: Bool
-    /// True when the buttons stay visible without the pointer.
-    var isAlwaysShown = false
-    /// True while the message is not complete yet.
-    var isHidden = false
     /// Nil when the user can't go back to this message.
     var onRewind: (() -> Void)?
     @ViewBuilder var message: Message
 
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
     @State private var isHovered = false
+    private let maxMessageWidth: CGFloat = 560
+    /// Enough for two buttons and a small space next to the message.
+    private let actionsWidth: CGFloat = 66
 
     var body: some View {
-        VStack(alignment: isUserMessage ? .trailing : .leading, spacing: 0) {
-            message
-            HStack(spacing: 0) {
-                if let onRewind {
-                    Button(action: onRewind) {
-                        Image(systemName: "arrow.uturn.backward")
-                    }
-                    .buttonStyle(QuietButtonStyle())
-                    .tip("Rewind to this message")
-                    .accessibilityLabel("Rewind to this message")
-                }
-                CopyButton(text: text)
+        message
+            .overlay(alignment: .leading) {
+                actions.offset(x: -actionsWidth)
             }
-            // Lines up the picture in the button with the text, not the edge of the button.
-            .padding(.leading, isUserMessage ? 0 : -8)
-            .frame(height: Layout.messageActionsHeight)
-            .opacity(areActionsShown ? 1 : 0)
-            .allowsHitTesting(areActionsShown)
-            .animation(.easeOut(duration: 0.12), value: areActionsShown)
-        }
-        .frame(maxWidth: .infinity, alignment: isUserMessage ? .trailing : .leading)
-        .contentShape(Rectangle())
-        .onHover { isHovered = $0 }
-        // The buttons take the place of the usual space above the next message. It is there even
-        // while they are hidden, so nothing moves when they appear.
-        .padding(.bottom, -Layout.messageSpacing)
+            .padding(.leading, actionsWidth)
+            .frame(maxWidth: maxMessageWidth + actionsWidth, alignment: .trailing)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .contentShape(Rectangle())
+            .onHover { isHovered = $0 }
     }
 
-    private var areActionsShown: Bool {
-        return !isHidden && (isHovered || isAlwaysShown || isVoiceOverOn)
+    private var actions: some View {
+        HStack(spacing: 0) {
+            if let onRewind {
+                Button(action: onRewind) {
+                    Image(systemName: "arrow.uturn.backward")
+                }
+                .buttonStyle(QuietButtonStyle())
+                .tip("Rewind to this message")
+                .accessibilityLabel("Rewind to this message")
+            }
+            CopyButton(name: "Copy message") { text }
+        }
+        .padding(.trailing, 6)
+        .frame(width: actionsWidth, alignment: .trailing)
+        .opacity(areActionsShown ? 1 : 0)
+        .allowsHitTesting(areActionsShown)
+        .animation(.easeOut(duration: 0.12), value: areActionsShown)
+    }
+
+    private var areActionsShown: Bool { return isHovered || isVoiceOverOn }
+}
+
+/// The button at the end of an answer, below everything that belongs to it.
+struct AnswerActions: View {
+    /// Gives the text of the reply. It is only needed after a click.
+    var reply: () -> String
+
+    var body: some View {
+        CopyButton(name: "Copy reply", text: reply)
+            // Lines up the picture in the button with the text, not the edge of the button.
+            .padding(.leading, -8)
+            .padding(.top, Layout.answerActionsSpacing)
     }
 }
 
 /// Copies a message. Shows a check mark for a moment, because copying has no other visible result.
 private struct CopyButton: View {
-    var text: String
+    var name: String
+    var text: () -> String
     @State private var copyCount = 0
     @State private var isCopied = false
 
     var body: some View {
         Button {
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
+            NSPasteboard.general.setString(text(), forType: .string)
             isCopied = true
             copyCount += 1
         } label: {
@@ -67,8 +80,8 @@ private struct CopyButton: View {
             Image(systemName: isCopied ? "checkmark" : "doc.on.doc").frame(width: 16)
         }
         .buttonStyle(QuietButtonStyle())
-        .tip("Copy")
-        .accessibilityLabel(isCopied ? "Copied" : "Copy message")
+        .tip(name)
+        .accessibilityLabel(isCopied ? "Copied" : name)
         // A second click starts the wait again.
         .task(id: copyCount) {
             try? await Task.sleep(for: .seconds(1.5))

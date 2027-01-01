@@ -15,6 +15,7 @@ enum SampleData {
         case context
         case effort
         case permissions
+        case addMenu
         case permissionRequest
         case pictures
         case projects
@@ -55,6 +56,7 @@ enum SampleData {
         case pluginInfo
         case pluginVersions
         case checklist
+        case shortTurns
     }
 
     static func fill(_ model: AppModel, scene: Scene) {
@@ -114,7 +116,7 @@ enum SampleData {
             model.page = .session(retries.id)
             model.files = DiffParser.parse(retriesDiff)
             model.isShowingChanges = true
-        case .context, .rewind:
+        case .context, .rewind, .addMenu:
             model.page = .session(retries.id)
         case .signInNeeded, .signIn:
             showSignIn(in: addresses, isOpen: scene == .signIn, model: model)
@@ -141,9 +143,12 @@ enum SampleData {
             }
         case .checklist:
             showChecklist(in: retries, model: model)
+        case .shortTurns:
+            showShortTurns(in: retries, model: model)
         case .pictures:
             showPictures(in: retries, model: model)
         case .projects:
+            model.openProjectIDs = [parcelAPI.id]
             model.page = .projects
         case .settings:
             model.page = .settings(.appearance)
@@ -729,6 +734,39 @@ enum SampleData {
         ]
         model.page = .session(session.id)
         model.activity[session.id] = "Read config.go"
+    }
+
+    // MARK: A session with several short questions
+
+    /// Has most kinds of entries close together, to see whether they fit with each other.
+    private static func showShortTurns(in session: ChatSession, model: AppModel) {
+        guard let index = model.library.sessions.firstIndex(where: { $0.id == session.id }) else {
+            return
+        }
+        let file = ChangedFile(path: "carrier/errors.go", addedCount: 4, removedCount: 0)
+        model.library.sessions[index].items = [
+            ChatItem(.user("Add a type for carrier errors")),
+            ChatItem(.tools([
+                ToolUse(id: "1", kind: .edit, title: "Edited errors.go", status: .failed),
+                ToolUse(id: "2", kind: .edit, title: "Edited errors.go", status: .done)
+            ])),
+            ChatItem(.agent("Done. The type is in `carrier/errors.go`.")),
+            ChatItem(.changes([file])),
+            ChatItem(.quote(QuotedText("The type is in carrier/errors.go."))),
+            ChatItem(.user("Show me what you added")),
+            ChatItem(.tools([ToolUse(id: "3", kind: .read, title: "Read errors.go", status: .done)])),
+            ChatItem(.agent("""
+                Here's the content of `errors.go`:
+
+                ```go
+                // StatusError says which code the carrier answered with.
+                type StatusError struct {
+                    Code int
+                }
+                ```
+                """))
+        ]
+        model.page = .session(session.id)
     }
 
     // MARK: A session that works step by step

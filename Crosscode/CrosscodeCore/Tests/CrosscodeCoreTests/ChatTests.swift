@@ -132,6 +132,51 @@ import Testing
         #expect(items == [stopped, claude, stopped])
     }
 
+    @Test func findsHowMuchEachEditChanged() {
+        func edit(_ id: String, _ title: String, _ status: ToolUse.Status = .done) -> ToolUse {
+            return ToolUse(id: id, kind: .edit, title: title, status: status)
+        }
+        let client = ChangedFile(path: "carrier/client.go", addedCount: 18, removedCount: 1)
+        let config = ChangedFile(path: "config.go", addedCount: 2, removedCount: 0)
+        let earlier = ChatItem(.tools([edit("0", "Edited client.go")]))
+        let tools = ChatItem(.tools([
+            edit("1", "Edited client.go"), edit("2", "Changed Track in client.go: wait := 1"),
+            edit("3", "Edited client.go and config.go"), edit("4", "Edited config.go", .failed)
+        ]))
+        let later = ChatItem(.tools([edit("5", "Edited config.go")]))
+        let items = [
+            ChatItem(.user("First")), earlier, ChatItem(.user("Second")), tools, ChatItem(.agent("Done.")), later,
+            ChatItem(.changes([client, config]))
+        ]
+        // The two lists of tools belong to the same changes, so both give the same answer.
+        #expect(items.changedFiles(byToolsNear: tools.id) == ["2": client, "5": config])
+        #expect(items.changedFiles(byToolsNear: later.id) == ["2": client, "5": config])
+        // Nothing says how much this one changed.
+        #expect(items.changedFiles(byToolsNear: earlier.id).isEmpty)
+    }
+
+    @Test func findsWhereTheUserStartsToSpeak() {
+        let quote = ChatItem(.quote(QuotedText("Some text")))
+        let first = ChatItem(.user("First"))
+        let second = ChatItem(.user("Second"))
+        let third = ChatItem(.user("Third"))
+        let items = [quote, first, second, ChatItem(.agent("Done.")), third]
+        #expect(items.startsOfTurns == [quote.id, second.id, third.id])
+    }
+
+    @Test func findsTheReplyOfEachAnswer() {
+        let start = ChatItem(.agent("I'll look."))
+        let reply = ChatItem(.agent("Done."))
+        let changes = ChatItem(.changes([]))
+        let later = ChatItem(.agent("Yes."))
+        let onlyTools = ChatItem(.tools([ToolUse(id: "2", kind: .read, title: "Read a.go")]))
+        let items = [
+            ChatItem(.user("First")), start, ChatItem(.tools([ToolUse(id: "1", kind: .read, title: "Read a.go")])),
+            reply, changes, ChatItem(.notice("Changes committed.")), later, ChatItem(.user("Second")), onlyTools
+        ]
+        #expect(items.repliesByEndOfAnswer == [changes.id: reply.id, later.id: later.id])
+    }
+
     @Test func closesToolsWhenStopped() {
         var items = [ChatItem(.tools([ToolUse(id: "1", kind: .read, title: "a")]))]
         items.closeOpenWork()

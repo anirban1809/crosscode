@@ -12,7 +12,8 @@ internal sealed class MarkdownLayout
     public const double SpaceBesideCode = 3;
     private const double LineSpacing = 5;
     private const double CodeLineSpacing = 4;
-    private const double CodeMargin = 12;
+    private const double CodeMarginAbove = 12;
+    private const double CodeMarginBeside = Layout.CardMargin;
     private const double QuoteIndent = 16;
     private const double QuoteBarWidth = 3;
     private const double CellSpaceAbove = 8;
@@ -213,9 +214,9 @@ internal sealed class MarkdownLayout
     {
         var height = new LineHeight(part.TextSize, CodeLineSpacing);
         double boxTop = top;
-        double textLeft = left + CodeMargin;
-        double textWidth = Math.Max(right - CodeMargin - textLeft, 1);
-        top += CodeMargin;
+        double textLeft = left + CodeMarginBeside;
+        double textWidth = Math.Max(right - CodeMarginBeside - textLeft, 1);
+        top += CodeMarginAbove;
         foreach (MarkdownParagraph line in part.Lines)
         {
             WrappedParagraph wrapped = Wrap(line, part.TextSize, textWidth, earlier, placed);
@@ -226,12 +227,12 @@ internal sealed class MarkdownLayout
         {
             RemoveLastSpace(height);
         }
-        top += CodeMargin;
+        top += CodeMarginAbove;
         // Also for a short message, because the box is as wide as the page.
         NeededWidth = width;
 
         var box = new Rect(left, boxTop, Math.Max(right - left, 1), top - boxTop);
-        shapes.Add(new BackgroundShape(box, CornerRadius: 8, Theme.CodeBlock, Theme.Line));
+        shapes.Add(new BackgroundShape(box, Layout.CardCorner, Theme.CodeBlock, Theme.Line));
     }
 
     private void RemoveLastSpace(LineHeight height)
@@ -455,7 +456,7 @@ internal sealed class MarkdownLayout
         // How far the code font reaches above and below the line that the letters stand on, and a bit more.
         double heightAbove = line.Baseline + 0.5;
         double heightBelow = line.Baseline * 0.36;
-        const double cornerRadius = 4;
+        const double cornerRadius = 5;
         foreach (Rect area in line.AreasOf(span))
         {
             double top = line.Top + line.Baseline - heightAbove;

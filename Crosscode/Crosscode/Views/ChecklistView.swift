@@ -8,12 +8,12 @@ struct ChecklistView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Checklist").font(.system(size: 13.5, weight: .medium))
+                Text("Checklist").font(.system(size: 13, weight: .medium))
                 Spacer()
                 ChecklistCount(checklist: checklist)
             }
-            .padding(.bottom, 14)
-            VStack(alignment: .leading, spacing: 10) {
+            .padding(.bottom, 12)
+            VStack(alignment: .leading, spacing: 8) {
                 // Two items can have the same text, so the place in the list tells them apart.
                 ForEach(Array(checklist.items.enumerated()), id: \.offset) { _, item in
                     ChecklistRow(item: item)
@@ -21,8 +21,8 @@ struct ChecklistView: View {
             }
         }
         .padding(.horizontal, Layout.cardMargin)
-        .padding(.vertical, 18)
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line) }
+        .padding(.vertical, 14)
+        .overlay { RoundedRectangle(cornerRadius: Layout.cardCorner).strokeBorder(Theme.line) }
         .animation(.easeOut(duration: 0.25), value: checklist)
     }
 }
@@ -48,7 +48,7 @@ private struct ChecklistRow: View {
         HStack(alignment: .top, spacing: 10) {
             mark.frame(width: markSize, height: markSize)
             Text(item.title)
-                .font(.system(size: 13.5, weight: item.status == .inProgress ? .medium : .regular))
+                .font(.system(size: 13, weight: item.status == .inProgress ? .medium : .regular))
                 .foregroundStyle(item.status == .done ? Theme.soft : Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
@@ -91,7 +91,7 @@ struct ChecklistProgress: View {
         HStack(spacing: 10) {
             if let currentItem = checklist.currentItem {
                 Text(currentItem.title)
-                    .font(.system(size: 13.5, weight: .medium))
+                    .font(.system(size: 13, weight: .medium))
                     .lineLimit(1)
             }
             ChecklistCount(checklist: checklist)

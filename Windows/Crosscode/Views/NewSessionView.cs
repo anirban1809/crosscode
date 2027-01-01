@@ -7,12 +7,11 @@ public sealed class NewSessionView : View
 
     public NewSessionView()
     {
-        // Keeps the box above the middle, with room for the model list below it.
-        const double largestTopSpace = 70;
-        const double headingLineHeight = 30;
+        const double headingLineHeight = 36;
         const int maxHeadingLines = 2;
 
-        TextBlock heading = Ui.Paragraph("", 24).Weight(FontWeights.SemiBold);
+        TextBlock heading = Ui.Paragraph("", 28).Weight(FontWeights.Medium);
+        heading.TextAlignment = TextAlignment.Center;
         heading.LineHeight = headingLineHeight;
         heading.TextTrimming = TextTrimming.CharacterEllipsis;
         heading.MaxHeight(headingLineHeight * maxHeadingLines).Watch(shown => shown.Text = Heading());
@@ -26,11 +25,11 @@ public sealed class NewSessionView : View
 
         Grid page = new Grid()
             .MaxWidth(Layout.ColumnWidth)
-            .Margin(Layout.ColumnMargin, Layout.TopBarHeight, Layout.ColumnMargin, 0);
-        page.RowDefinitions.Add(new RowDefinition { MaxHeight = largestTopSpace });
+            // The box looks best a bit above the middle.
+            .Margin(Layout.ColumnMargin, Layout.TopBarHeight, Layout.ColumnMargin, Layout.TopBarHeight * 2);
+        page.RowDefinitions.Add(new RowDefinition());
         page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         page.RowDefinitions.Add(new RowDefinition());
-        content.Margin(0, 20, 0, 0);
         Grid.SetRow(content, 1);
         page.Children.Add(content);
 
@@ -56,7 +55,7 @@ public sealed class NewSessionView : View
             : Buttons.Main("Don't ask again", () => Model.DeveloperTools.HideOfferOf(tool));
         Button installButton = Buttons.Main("Install...", () => Model.OfferInstallation(tool))
             .Named($"Install {tool.Name}");
-        return Ui.Box(Ui.Row(10, text.Margin(0, 0, 12, 0).Grows(), hideButton, installButton), 12)
+        return Ui.Box(Ui.Row(10, text.Margin(0, 0, 12, 0).Grows(), hideButton, installButton), Layout.CardCorner)
             .Padding(16, 10, 10, 10).Background(Theme.Note).Bordered(Theme.NoteLine);
     }
 
@@ -78,12 +77,13 @@ public sealed class NewSessionView : View
 
     private static Stack MakeNoProjects()
     {
-        return Ui.Column(14,
-            Ui.Paragraph(
-                "Add a project first. You can open a folder you already have, or start a new one.", 14, Theme.Soft),
-            Ui.Row(10,
-                Buttons.Main("Add a project", () => Model.Sheet = AppSheet.NewProject, isPrimary: true),
-                Buttons.Main("Import from other agents", () => Model.Page = new AppPage.ImportProjects())));
+        TextBlock text = Ui.Paragraph(
+            "Add a project first. You can open a folder you already have, or start a new one.", 14, Theme.Soft);
+        text.TextAlignment = TextAlignment.Center;
+        Stack buttons = Ui.Row(10,
+            Buttons.Main("Add a project", () => Model.Sheet = AppSheet.NewProject, isPrimary: true),
+            Buttons.Main("Import from other agents", () => Model.Page = new AppPage.ImportProjects()));
+        return Ui.Column(14, text, buttons.Align(HorizontalAlignment.Center));
     }
 
     private static Stack MakeMessageBox()
@@ -98,6 +98,9 @@ public sealed class NewSessionView : View
                 images => Model.NewSession = Model.NewSession with { Images = images }),
             Placeholder = Placeholder,
             Agent = () => Model.NewSessionAgent,
+            Permissions = new PermissionChoice(
+                () => Model.NewSessionMode, () => Model.NewSessionPermissionMode,
+                mode => Model.NewSession = Model.NewSession with { PermissionMode = mode }),
             AttachedText = () => Model.NewSession.Handoff?.Quote,
             CanSend = () => CurrentProject() is not null && Model.IsAgentReady,
             MinLines = 3,
@@ -107,14 +110,10 @@ public sealed class NewSessionView : View
             OnOpenPlugin = mention => Model.StartNewSession(mention),
             OnDetachText = () => Model.DiscardHandoff()
         };
-        var permissionMenu = new PermissionMenu(
-            () => Model.NewSessionAgent, () => Model.NewSessionMode, () => Model.NewSessionPermissionMode,
-            mode => Model.NewSession = Model.NewSession with { PermissionMode = mode });
         Stack menus = Ui.Row(10,
             // The names of these two are the only ones that can be long.
             MakeProjectMenu().Shrinks(),
             MakeEnvironmentMenu().Shrinks(),
-            permissionMenu,
             Ui.Spacer(),
             new BranchMenu(CurrentProject),
             new WorkPlaceMenu(CurrentProject));

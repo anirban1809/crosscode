@@ -84,6 +84,12 @@ public sealed partial class AppModel : Observable
     public Installation? Installation { get => Get(field); set => Set(ref field, value); }
     public string? ErrorMessage { get => Get(field); set => Set(ref field, value); }
 
+    /// <summary>
+    /// The projects whose environments are open on the projects page. They stay open while the user
+    /// edits an environment on its own page.
+    /// </summary>
+    public ObservableMap<Guid, bool> OpenProjects { get; } = new();
+
     private AppPage pageBeforeEnvironment = new AppPage.Projects();
     private AppPage pageBeforeSettings = new AppPage.NewSession();
     private AppPage pageBeforeSkills = new AppPage.NewSession();

@@ -64,7 +64,7 @@ extension ChatSession {
 }
 
 struct SessionSection: Identifiable {
-    enum Kind {
+    enum Kind: Equatable {
         case project(UUID)
         case group(UUID)
         case other

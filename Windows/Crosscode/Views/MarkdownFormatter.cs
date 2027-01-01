@@ -225,12 +225,14 @@ public sealed class MarkdownFormatter
     /// <summary>The text of a run, with its links and the names of files in it.</summary>
     private List<TextPiece> MakeLinks(TextRun run, TextLook look)
     {
-        TextLook linkLook = look with { Color = Theme.Good, IsUnderlined = true };
+        TextLook linkLook = look with { Color = Theme.Link };
         if (run.Link is { } address)
         {
             // Links that the agent made itself can go to a website or to a file.
             FileLink? linkedFile = fileNames?.LinkForAddress(address);
             string? website = linkedFile is null ? address : null;
+            // Only links that leave the app are underlined. Names of files look the same everywhere in a chat.
+            linkLook = linkLook with { IsUnderlined = website is not null };
             return [new TextPiece(run.Text, linkLook) { FileLink = linkedFile, Address = website }];
         }
         if (fileNames is null)

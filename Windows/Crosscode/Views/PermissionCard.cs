@@ -28,8 +28,8 @@ public sealed class PermissionCard : View
                     Ui.Column(4, title, note),
                     request.Details.Length > 0 ? MakeDetails(request.Details) : null,
                     answers),
-                14)
-            .Background(Theme.Raised).Bordered().Padding(16, 16);
+                Layout.CardCorner)
+            .Background(Theme.Raised).Bordered().Padding(Layout.CardMargin, Layout.CardMargin);
         this.Named("The agent asks for permission");
     }
 
@@ -41,6 +41,6 @@ public sealed class PermissionCard : View
         text.TextTrimming = TextTrimming.None;
         ScrollViewer scroll = Ui.Scroll(text.Margin(12, 12)).MaxHeight(MaxDetailsHeight);
         WheelScrolling.Improve(scroll);
-        return Ui.Box(scroll, 9).Background(Theme.CodeBlock);
+        return Ui.Box(scroll, Layout.RowCorner).Background(Theme.CodeBlock);
     }
 }

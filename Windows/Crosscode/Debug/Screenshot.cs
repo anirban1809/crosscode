@@ -81,8 +81,8 @@ public sealed class Screenshot
     private async Task TakePicture(MainWindow window)
     {
         AppModel model = App.Model;
-        // The pictures show the full version of the usage in the sidebar.
-        AppSettings.ShowsEachAgent = true;
+        // The pictures show the short version of the usage in the sidebar.
+        AppSettings.ShowsEachAgent = false;
         // Before the terminal moves, because it only remembers its place for real sessions.
         model.Terminals.SampleOutput = SampleData.TerminalOutput;
         SampleData.Fill(model, scene);
@@ -161,6 +161,9 @@ public sealed class Screenshot
                 break;
             case SampleDataScene.Permissions:
                 App.Overlays.OpenByName(PermissionMenu.MenuName);
+                break;
+            case SampleDataScene.AddMenu:
+                App.Overlays.OpenByName(Composer.AddMenuName);
                 break;
             case SampleDataScene.Rewind:
                 App.Overlays.Question = SampleData.RewindQuestionFor(model);

@@ -183,6 +183,39 @@ public class ChatTests
     }
 
     [Fact]
+    public void FindsHowMuchEachEditChanged()
+    {
+        ToolUse Edit(string id, string title, ToolUseStatus status = ToolUseStatus.Done)
+        {
+            return new ToolUse(id, ToolUseKind.Edit, title, Status: status);
+        }
+        var client = new ChangedFile("carrier/client.go", 18, 1);
+        var config = new ChangedFile("config.go", 2, 0);
+        var earlier = new ChatItem(new ChatItemContent.Tools([Edit("0", "Edited client.go")]));
+        var tools = new ChatItem(new ChatItemContent.Tools(
+        [
+            Edit("1", "Edited client.go"), Edit("2", "Changed Track in client.go: wait := 1"),
+            Edit("3", "Edited client.go and config.go"), Edit("4", "Edited config.go", ToolUseStatus.Failed)
+        ]));
+        var later = new ChatItem(new ChatItemContent.Tools([Edit("5", "Edited config.go")]));
+        ValueList<ChatItem> items =
+        [
+            new(new ChatItemContent.User("First")), earlier, new(new ChatItemContent.User("Second")), tools,
+            new(new ChatItemContent.Agent("Done.")), later, new(new ChatItemContent.Changes([client, config]))
+        ];
+        // The two lists of tools belong to the same changes, so both give the same answer.
+        foreach (Guid id in new[] { tools.Id, later.Id })
+        {
+            ValueMap<string, ChangedFile> files = items.ChangedFilesByToolsNear(id);
+            Assert.Equal(2, files.Count);
+            Assert.Equal(client, files["2"]);
+            Assert.Equal(config, files["5"]);
+        }
+        // Nothing says how much this one changed.
+        Assert.Empty(items.ChangedFilesByToolsNear(earlier.Id));
+    }
+
+    [Fact]
     public void ClosesToolsWhenStopped()
     {
         var tool = new ToolUse("1", ToolUseKind.Read, "a");
@@ -200,6 +233,38 @@ public class ChatTests
         items = items.AddSignInNeeded(error, out Guid newItemId);
         Assert.Equal(newItemId, Assert.Single(items).Id);
         Assert.True(items[0].IsProblem);
+    }
+
+    [Fact]
+    public void FindsWhereTheUserStartsToSpeak()
+    {
+        var quote = new ChatItem(new ChatItemContent.Quote(new QuotedText("Some text")));
+        var first = new ChatItem(new ChatItemContent.User("First"));
+        var second = new ChatItem(new ChatItemContent.User("Second"));
+        var third = new ChatItem(new ChatItemContent.User("Third"));
+        ValueList<ChatItem> items = [quote, first, second, new ChatItem(new ChatItemContent.Agent("Done.")), third];
+        HashSet<Guid> expected = [quote.Id, second.Id, third.Id];
+        Assert.True(expected.SetEquals(items.StartsOfTurns()));
+    }
+
+    [Fact]
+    public void FindsTheReplyOfEachAnswer()
+    {
+        var start = new ChatItem(new ChatItemContent.Agent("I'll look."));
+        var reply = new ChatItem(new ChatItemContent.Agent("Done."));
+        var changes = new ChatItem(new ChatItemContent.Changes([]));
+        var later = new ChatItem(new ChatItemContent.Agent("Yes."));
+        ValueList<ChatItem> items =
+        [
+            new(new ChatItemContent.User("First")), start,
+            new(new ChatItemContent.Tools([new ToolUse("1", ToolUseKind.Read, "Read a.go")])), reply, changes,
+            new(new ChatItemContent.Notice("Changes committed.")), later, new(new ChatItemContent.User("Second")),
+            new(new ChatItemContent.Tools([new ToolUse("2", ToolUseKind.Read, "Read a.go")]))
+        ];
+        ValueMap<Guid, Guid> replies = items.RepliesByEndOfAnswer();
+        Assert.Equal(2, replies.Count);
+        Assert.Equal(reply.Id, replies[changes.Id]);
+        Assert.Equal(later.Id, replies[later.Id]);
     }
 
     [Fact]

@@ -24,7 +24,7 @@ struct ChoiceBar<Choice: Hashable>: View {
                         .padding(.horizontal, 14)
                         .frame(maxWidth: .infinity)
                         .frame(height: height - edge * 2)
-                        .background(isSelected ? Theme.raisedChoice : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                        .background(isSelected ? Theme.raisedChoice : Color.clear, in: Capsule())
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -32,7 +32,7 @@ struct ChoiceBar<Choice: Hashable>: View {
             }
         }
         .padding(edge)
-        .background(Theme.track, in: RoundedRectangle(cornerRadius: 9))
+        .background(Theme.track, in: Capsule())
         .accessibilityElement(children: .contain)
         .accessibilityLabel(name)
     }

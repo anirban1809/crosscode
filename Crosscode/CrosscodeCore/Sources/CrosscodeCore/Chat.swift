@@ -51,6 +51,30 @@ public struct ChatItem: Codable, Identifiable, Equatable, Sendable {
         return false
     }
 
+    /// True for a message of the user, and for what it is about, such as pictures or lines of code.
+    public var isFromUser: Bool {
+        switch content {
+        case .user, .images, .code, .openFile, .quote: return true
+        default: return false
+        }
+    }
+
+    /// True when this entry is not a part of what the agent answers. Notices are about what the user did.
+    var endsAnswer: Bool {
+        if case .notice = content {
+            return true
+        }
+        return isFromUser || isPlugin
+    }
+
+    /// Edits after this entry belong to another list of changes.
+    var endsEdits: Bool {
+        switch content {
+        case .user, .changes: return true
+        default: return false
+        }
+    }
+
     static let switchNoticeStart = "Switched to "
     static let switchNoticeEnd = ". It gets a copy of this conversation."
 
@@ -257,6 +281,84 @@ extension Array where Element == ChatItem {
                 append(ChatItem(.checklist(checklist)))
             }
         }
+    }
+
+    /// The entries where the user starts to speak. What a message is about comes before the message itself,
+    /// so this can also be a picture or a quote.
+    public var startsOfTurns: Set<UUID> {
+        var starts: Set<UUID> = []
+        var isInUserMessage = false
+        for item in self {
+            if item.isFromUser && !isInUserMessage {
+                starts.insert(item.id)
+            }
+            // Two messages in a row are two turns.
+            if case .user = item.content {
+                isInUserMessage = false
+            } else {
+                isInUserMessage = item.isFromUser
+            }
+        }
+        return starts
+    }
+
+    /// The last reply of each answer, by the last entry of that answer. That can be the reply itself, or
+    /// something that comes after it, such as the list of changes.
+    public var repliesByEndOfAnswer: [UUID: UUID] {
+        var replies: [UUID: UUID] = [:]
+        var latestReply: UUID?
+        for (index, item) in enumerated() {
+            if item.endsAnswer {
+                latestReply = nil
+                continue
+            }
+            if case .agent = item.content {
+                latestReply = item.id
+            }
+            let isLastOfAnswer = index == count - 1 || self[index + 1].endsAnswer
+            if isLastOfAnswer, let latestReply {
+                replies[item.id] = latestReply
+            }
+        }
+        return replies
+    }
+
+    /// How much each file changed, by the id of the tool that edited it. `itemID` is the entry with the tools.
+    /// The numbers come from the next list of changes, which counts all edits of a file together,
+    /// so only the last edit of each file gets them.
+    public func changedFiles(byToolsNear itemID: UUID) -> [String: ChangedFile] {
+        guard let index = firstIndex(where: { $0.id == itemID }) else {
+            return [:]
+        }
+        var files: [ChangedFile] = []
+        var end = index
+        while end < endIndex, !self[end].endsEdits {
+            end += 1
+        }
+        if end < endIndex, case .changes(let changedFiles) = self[end].content {
+            files = changedFiles
+        }
+        if files.isEmpty {
+            return [:]
+        }
+        let start = self[..<index].lastIndex { $0.endsEdits } ?? startIndex
+
+        var result: [String: ChangedFile] = [:]
+        var foundPaths: Set<String> = []
+        for item in self[start..<end].reversed() {
+            guard case .tools(let tools) = item.content else {
+                continue
+            }
+            for tool in tools.reversed() where tool.kind == .edit && tool.status == .done {
+                let words = tool.title.split { $0.isWhitespace || $0 == "," || $0 == ":" }.map(String.init)
+                let editedFiles = files.filter { words.contains(FileTree.name(of: $0.path)) }
+                // With more than one, it is not clear which file the numbers are for.
+                if editedFiles.count == 1, foundPaths.insert(editedFiles[0].path).inserted {
+                    result[tool.id] = editedFiles[0]
+                }
+            }
+        }
+        return result
     }
 
     /// Where the checklist for the user's latest message is. Nil when there is none.

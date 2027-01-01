@@ -87,9 +87,9 @@ public sealed class CodeBlock : View
         output.HorizontalAlignment = HorizontalAlignment.Left;
         output.Watch(shown => shown.Text = text());
 
-        ScrollViewer scroll = Ui.Scroll(output.Margin(12, 12)).MaxHeight(TallestBox);
+        ScrollViewer scroll = Ui.Scroll(output.Margin(Layout.CardMargin, 12)).MaxHeight(TallestBox);
         scroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
         WheelScrolling.Improve(scroll);
-        Child = Ui.Box(scroll, 8).Background(Theme.CodeBlock).Bordered(Theme.Line);
+        Child = Ui.Box(scroll, Layout.CardCorner).Background(Theme.CodeBlock).Bordered(Theme.Line);
     }
 }

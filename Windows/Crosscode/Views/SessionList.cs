@@ -6,14 +6,14 @@ internal abstract record SessionListRow(string Key, double Height)
     public sealed record Heading(string SectionId, string Title, SessionSectionKind Kind)
         : SessionListRow($"heading {SectionId}", HeadingTopMargin + HeadingHeight);
 
-    public sealed record Session(ListedSession Listed)
-        : SessionListRow($"session {Listed.Id} {Listed.IsSubSession}", SessionRow.RowHeight);
+    public sealed record Session(ListedSession Listed, SessionStatus Status)
+        : SessionListRow($"session {Listed.Id} {Listed.IsSubSession}", SessionRow.HeightFor(Status));
 
     /// <summary>Stands below the heading of a section without sessions.</summary>
     public sealed record NoSessions(string SectionId) : SessionListRow($"empty {SectionId}", NoSessionsHeight);
 
-    public const double HeadingTopMargin = 14;
-    public const double HeadingHeight = 34;
+    public const double HeadingTopMargin = 8;
+    public const double HeadingHeight = 32;
     private const double NoSessionsHeight = 28;
 }
 
@@ -62,7 +62,8 @@ internal sealed class SessionList : View
             }
             foreach (ListedSession listed in section.Sessions.WithSubSessionsBelowMainSessions())
             {
-                rows.Add(new SessionListRow.Session(listed));
+                SessionStatus status = SessionStatuses.Of(listed.Session, Model.IsWorking(listed.Session.Id));
+                rows.Add(new SessionListRow.Session(listed, status));
             }
             if (section.Sessions.IsEmpty)
             {
@@ -154,26 +155,27 @@ internal sealed class SessionList : View
             SessionListRow.Heading heading => MakeHeading(heading.SectionId, () => (SessionListRow.Heading)row.Value),
             SessionListRow.Session => MakeSessionRow(() => ((SessionListRow.Session)row.Value).Listed),
             _ => Ui.Text("No sessions yet", 13, Theme.Faint)
-                .Align(vertical: VerticalAlignment.Center).Margin(26, 0, 0, 0)
+                .Align(vertical: VerticalAlignment.Center).Margin(SidebarColumns.Title, 0, 0, 0)
         };
-        return Ui.Box(content).Padding(0, 0, 0, RowSpacing).Sized(height: row.Value.Height + RowSpacing);
+        // A session gets a second line when it starts to work.
+        return Ui.Box(content).Padding(0, 0, 0, RowSpacing).Watch(box => box.Height = row.Value.Height + RowSpacing);
     }
 
     private SessionRow MakeSessionRow(Func<ListedSession> listed)
     {
         return new SessionRow(
-            () => listed().Session, listed().IsSubSession, () => MakeGroupItems(listed().Session));
+            () => listed().Session, listed().IsSubSession, () => MakeGroupItems(listed().Session), isBelowHeading: true);
     }
 
     // MARK: Headings
 
     private Border MakeHeading(string sectionId, Func<SessionListRow.Heading> heading)
     {
-        const double arrowSize = 12;
-        Icon arrow = Ui.Icon("chevron.down", arrowSize, 1.8).Foreground(Theme.Faint);
-        arrow.Watch(icon => icon.Name = collapsedSections[sectionId] ? "chevron.right" : "chevron.down");
-        TextBlock title = Ui.Text("", 13).Weight(FontWeights.SemiBold).Watch(text => text.Text = heading().Title);
-        Border label = Ui.Box(Ui.Row(6, arrow, title.Grows())).Background(Theme.Clear)
+        // True while the pointer or the keyboard is here.
+        var isInUse = new State<bool>(false);
+        TextBlock title = Ui.Text("").Watch(text => text.Text = heading().Title);
+        UIElement icon = MakeHeadingIcon(sectionId, heading, isInUse);
+        Border label = Ui.Box(Ui.Row(SidebarColumns.Spacing, icon, title.Grows())).Background(Theme.Clear)
             .Sized(height: SessionListRow.HeadingHeight);
         Button toggle = Buttons.Plain(label, () => collapsedSections[sectionId] = !collapsedSections[sectionId]);
         toggle.Watch(button =>
@@ -183,9 +185,35 @@ internal sealed class SessionList : View
         });
 
         Button? addButton = MakeAddButton(heading);
+        addButton?.Watch(button => button.Opacity = isInUse.Value ? 1 : 0);
         Border box = Ui.Box(Ui.Row(0, toggle.Grows(), addButton)).Background(Theme.Clear)
-            .Padding(6, 0, 0, 0).Margin(0, SessionListRow.HeadingTopMargin, 0, 0);
+            .Padding(SidebarColumns.Icon, 0, 0, 0).Margin(0, SessionListRow.HeadingTopMargin, 0, 0);
+        void NoticeUse() => isInUse.Value = box.IsMouseOver || box.IsKeyboardFocusWithin;
+        box.MouseEnter += (_, _) => NoticeUse();
+        box.MouseLeave += (_, _) => NoticeUse();
+        box.IsKeyboardFocusWithinChanged += (_, _) => NoticeUse();
         return box.RightClickMenu(() => MakeGroupMenu(heading()));
+    }
+
+    /// <summary>
+    /// Projects and groups look like folders. The arrow shows up under the pointer, and stays for a closed one.
+    /// </summary>
+    private Border MakeHeadingIcon(string sectionId, Func<SessionListRow.Heading> heading, State<bool> isInUse)
+    {
+        const double folderSize = 18;
+        const double arrowSize = 12;
+        Icon icon = Ui.Icon("folder", folderSize).Foreground(Theme.Soft).Align(HorizontalAlignment.Center);
+        icon.Watch(shown =>
+        {
+            bool isCollapsed = collapsedSections[sectionId];
+            bool isFolder = heading().Kind is SessionSectionKind.Project or SessionSectionKind.Group;
+            bool showsArrow = isInUse.Value || isCollapsed || !isFolder;
+            string arrow = isCollapsed ? "chevron.right" : "chevron.down";
+            shown.Name = showsArrow ? arrow : "folder";
+            shown.Width = showsArrow ? arrowSize : folderSize;
+            shown.Height = shown.Width;
+        });
+        return Ui.Box(icon).Sized(width: SidebarColumns.IconWidth);
     }
 
     /// <summary>

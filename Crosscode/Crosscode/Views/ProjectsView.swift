@@ -2,7 +2,7 @@ import AppKit
 import CrosscodeCore
 import SwiftUI
 
-/// All projects, each with its environments.
+/// All projects. A click on one opens its environments.
 struct ProjectsView: View {
     @Environment(AppModel.self) private var model
 
@@ -16,49 +16,138 @@ struct ProjectsView: View {
         } content: {
             if model.library.projects.isEmpty {
                 Text("Add a project, or import the ones you already use with other agents.").foregroundStyle(Theme.soft)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(model.library.projects) { project in
+                        HorizontalLine()
+                        ProjectRow(project: project)
+                    }
+                    HorizontalLine()
+                }
             }
-            ForEach(model.library.projects) { project in
-                projectSection(project)
+        }
+    }
+}
+
+/// The columns of a row. The environments line up with the name of the project.
+private enum ProjectColumns {
+    static let iconSize: CGFloat = 38
+    static let spacing: CGFloat = 14
+}
+
+private struct ProjectRow: View {
+    @Environment(AppModel.self) private var model
+    var project: Project
+
+    private var isOpen: Bool { return model.openProjectIDs.contains(project.id) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: ProjectColumns.spacing) {
+                Button(action: openOrClose) { information }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(isOpen ? "Open" : "Closed")
+                    .accessibilityHint(isOpen ? "Hides the environments" : "Shows the environments")
+                moreMenu
+                Button("New session") { model.openNewSession(projectID: project.id) }
+                    .buttonStyle(MainButtonStyle())
+                    .accessibilityLabel("New session in \(project.name)")
+            }
+            .frame(height: 74)
+            if isOpen {
+                environments
             }
         }
     }
 
-    private func projectSection(_ project: Project) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 10) {
-                        Text(project.name).font(.system(size: 15, weight: .semibold))
-                        if !project.usesGit {
-                            Text("Without git")
-                                .font(.system(size: 12))
-                                .foregroundStyle(Theme.soft)
-                                .padding(.horizontal, 8)
-                                .frame(height: 20)
-                                .background(Theme.bubble, in: Capsule())
-                                .tip("Agents work in this folder directly. One session at a time can change it.")
-                        }
+    private var information: some View {
+        HStack(spacing: ProjectColumns.spacing) {
+            icon
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 9) {
+                    Text(project.name).fontWeight(.medium)
+                    if !project.usesGit {
+                        PluginTag(text: "Without git")
+                            .fixedSize()
+                            .tip("Agents work in this folder directly. One session at a time can change it.")
                     }
-                    Text((project.folder as NSString).abbreviatingWithTildeInPath)
-                        .foregroundStyle(Theme.soft)
-                        .textSelection(.enabled)
                 }
-                Spacer()
-                Button("Editor") { model.showCode(of: project.id) }
-                    .buttonStyle(MainButtonStyle())
-                    .accessibilityLabel("Open \(project.name) in the editor")
-                Button("New session") { model.openNewSession(projectID: project.id) }
-                    .buttonStyle(MainButtonStyle())
+                Text((project.folder as NSString).abbreviatingWithTildeInPath)
+                    .foregroundStyle(Theme.soft)
+                    .truncationMode(.middle)
             }
-            .padding(.bottom, 18)
+            Spacer(minLength: 12)
+            HStack(spacing: 7) {
+                Text(environmentCount)
+                Image(systemName: isOpen ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .frame(width: 10)
+            }
+            .foregroundStyle(Theme.faint)
+            .fixedSize()
+        }
+        .lineLimit(1)
+        .frame(maxHeight: .infinity)
+        // The empty space between the texts belongs to the button too.
+        .contentShape(Rectangle())
+    }
+
+    /// Looks like the icon of a plugin, in the color that folders have in the editor.
+    private var icon: some View {
+        let size = ProjectColumns.iconSize
+        return Image(systemName: "folder.fill")
+            .font(.system(size: size * 0.42))
+            .foregroundStyle(Theme.folderIcon)
+            .frame(width: size, height: size)
+            .background(Theme.folderIcon.opacity(0.15), in: RoundedRectangle(cornerRadius: size * 0.24))
+            .accessibilityHidden(true)
+    }
+
+    private var environmentCount: String {
+        switch project.environments.count {
+        case 0: return "No environments"
+        case 1: return "1 environment"
+        default: return "\(project.environments.count) environments"
+        }
+    }
+
+    private var moreMenu: some View {
+        MenuButton(name: "More for \(project.name)", alignsRight: true) {
+            [
+                MenuItem(title: "Open in editor") { model.showCode(of: project.id) },
+                MenuItem(title: "Show in Finder") { model.showInFinder(path: project.folder) },
+                MenuItem(title: "New environment", action: addEnvironment)
+            ]
+        } label: {
+            Image(systemName: "ellipsis").font(.system(size: 14))
+        }
+    }
+
+    private var environments: some View {
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(project.environments) { environment in
-                HorizontalLine()
                 EnvironmentRow(projectID: project.id, environment: environment)
             }
-            HorizontalLine()
-            AddButton(title: "New environment") { model.openEnvironment(nil, in: project.id) }
-                .padding(.top, 10)
+            ProjectSubRow(icon: "plus", height: 40, action: addEnvironment) {
+                Text("New environment").foregroundStyle(Theme.soft)
+                Spacer()
+            }
         }
+        .padding(.bottom, 12)
+    }
+
+    private func openOrClose() {
+        if isOpen {
+            model.openProjectIDs.remove(project.id)
+        } else {
+            model.openProjectIDs.insert(project.id)
+        }
+    }
+
+    private func addEnvironment() {
+        // So that the user sees the new one after saving it.
+        model.openProjectIDs.insert(project.id)
+        model.openEnvironment(nil, in: project.id)
     }
 }
 
@@ -66,59 +155,68 @@ private struct EnvironmentRow: View {
     @Environment(AppModel.self) private var model
     var projectID: UUID
     var environment: WorkEnvironment
-    @State private var isHovered = false
 
     var body: some View {
-        Button {
+        ProjectSubRow(icon: "shippingbox", height: 52) {
             model.openEnvironment(environment, in: projectID)
-        } label: {
-            HStack(spacing: 14) {
+        } content: {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(environment.name)
-                    .fontWeight(.medium)
-                    .frame(width: 150, alignment: .leading)
-                column("Check", environment.checkCommand)
-                Text(variables)
+                Text(environment.checkCommand.isEmpty ? "No check command" : environment.checkCommand)
+                    .font(.system(size: 12.5))
                     .foregroundStyle(Theme.soft)
-                    .frame(width: 80, alignment: .trailing)
+                    .tip(environment.checkCommand)
+            }
+            Spacer(minLength: 12)
+            HStack(spacing: 7) {
+                if !environment.variables.isEmpty {
+                    Text(variables)
+                }
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Theme.faint)
+                    .font(.system(size: 9, weight: .semibold))
+                    .frame(width: 10)
             }
-            .lineLimit(1)
-            .frame(height: 54)
-            .background {
-                // Reaches past the text, so the text stays in line with the title.
-                RoundedRectangle(cornerRadius: 7)
-                    .fill(isHovered ? Theme.hover : Color.clear)
-                    .padding(.horizontal, -10)
-            }
-            .contentShape(Rectangle())
+            .foregroundStyle(Theme.faint)
+            .fixedSize()
         }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
         .rightClickMenu {
             [MenuItem(title: "Remove environment") { model.removeEnvironment(environment.id, from: projectID) }]
         }
         .accessibilityHint("Edits this environment")
     }
 
-    private func column(_ label: String, _ command: String) -> some View {
-        HStack(spacing: 7) {
-            Text(label).foregroundStyle(Theme.faint)
-            if command.isEmpty {
-                Text("None").foregroundStyle(Theme.faint)
-            } else {
-                Text(command).font(Theme.code(12.5))
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
     private var variables: String {
-        switch environment.variables.count {
-        case 0: return ""
-        case 1: return "1 variable"
-        default: return "\(environment.variables.count) variables"
+        let count = environment.variables.count
+        return count == 1 ? "1 variable" : "\(count) variables"
+    }
+}
+
+/// A row below a project. Its icon is below the one of the project, and its text below the project's name.
+private struct ProjectSubRow<Content: View>: View {
+    var icon: String
+    var height: CGFloat
+    var action: () -> Void
+    @ViewBuilder var content: Content
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 0) {
+                Image(systemName: icon)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.soft)
+                    .frame(width: ProjectColumns.iconSize)
+                    .padding(.trailing, ProjectColumns.spacing)
+                    .accessibilityHidden(true)
+                content
+            }
+            .lineLimit(1)
+            .padding(.trailing, 12)
+            .frame(height: height)
+            .background(isHovered ? Theme.hover : Color.clear, in: RoundedRectangle(cornerRadius: Layout.rowCorner))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
     }
 }

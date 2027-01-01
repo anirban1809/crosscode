@@ -15,6 +15,15 @@ public sealed record FileDiff(string Path, ValueList<Hunk> Hunks, bool IsBinary)
 /// <summary>One group of neighbouring changed lines.</summary>
 public sealed record Hunk(string Id, int NewStart, int NewCount, ValueList<DiffLine> Lines)
 {
+    /// <summary>How many lines that did not change are between another hunk and this one, which comes after it.</summary>
+    public int UnchangedLineCountAfter(Hunk previous)
+    {
+        // When a hunk only removes lines, git gives the number of the line before them.
+        int previousEnd = previous.NewCount == 0 ? previous.NewStart : previous.NewStart + previous.NewCount - 1;
+        int firstLine = NewCount == 0 ? NewStart + 1 : NewStart;
+        return Math.Max(firstLine - previousEnd - 1, 0);
+    }
+
     /// <summary>How many lines away a line number is. Zero means it is inside this hunk.</summary>
     internal int DistanceToLine(int line)
     {

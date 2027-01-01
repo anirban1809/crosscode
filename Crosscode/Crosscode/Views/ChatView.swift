@@ -9,12 +9,20 @@ struct ChatView: View {
     @State private var isOpen = false
 
     var body: some View {
+        let startsOfTurns = session.items.startsOfTurns
+        let answers = finishedAnswers
         ScrollView {
             VStack(alignment: .leading, spacing: Layout.messageSpacing) {
                 ForEach(session.items) { item in
-                    ChatItemView(session: session, item: item, isAnimated: isOpen)
-                        // The options for selected text can reach over the next message.
-                        .zIndex(model.selectedText[session.id]?.itemID == item.id ? 1 : 0)
+                    VStack(alignment: .leading, spacing: 0) {
+                        ChatItemView(session: session, item: item, isAnimated: isOpen)
+                        if let replyID = answers[item.id] {
+                            AnswerActions { textOfReply(replyID) }
+                        }
+                    }
+                    .padding(.top, extraSpace(above: item, startsOfTurns: startsOfTurns))
+                    // The options for selected text can reach over the next message.
+                    .zIndex(model.selectedText[session.id]?.itemID == item.id ? 1 : 0)
                 }
                 if let activity = model.visibleActivity(of: session.id) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -24,7 +32,7 @@ struct ChatView: View {
                         HStack(spacing: 9) {
                             Spinner()
                             Text(activity)
-                                .font(.system(size: 13.5))
+                                .font(.system(size: 13))
                                 .foregroundStyle(Theme.soft)
                                 .lineLimit(1)
                                 // The old text fades into the new one.
@@ -41,7 +49,8 @@ struct ChatView: View {
             }
             .frame(maxWidth: Layout.columnWidth, alignment: .leading)
             .padding(.horizontal, Layout.columnMargin)
-            .padding(.vertical, 32)
+            .padding(.top, 20)
+            .padding(.bottom, 28)
             .frame(maxWidth: .infinity)
         }
         .startingAtLatestMessage()
@@ -50,6 +59,32 @@ struct ChatView: View {
         .task(id: FileNamesKey(sessionID: session.id, isWorking: model.isWorking(session.id))) {
             await model.loadFileNames(for: session.id)
         }
+    }
+
+    /// What comes on top of the space between all entries. It is negative for entries that belong closer together.
+    private func extraSpace(above item: ChatItem, startsOfTurns: Set<UUID>) -> CGFloat {
+        if item.id == session.items.first?.id || !item.isFromUser {
+            return 0
+        }
+        let space = startsOfTurns.contains(item.id) ? Layout.turnSpacing : Layout.attachmentSpacing
+        return space - Layout.messageSpacing
+    }
+
+    /// The entries that end an answer, with the reply to copy there. An answer that the agent
+    /// is still working on is not one of them.
+    private var finishedAnswers: [UUID: UUID] {
+        var answers = session.items.repliesByEndOfAnswer
+        if let lastItem = session.items.last, model.isWorking(session.id) {
+            answers[lastItem.id] = nil
+        }
+        return answers
+    }
+
+    private func textOfReply(_ id: UUID) -> String {
+        guard case .agent(let text) = session.items.first(where: { $0.id == id })?.content else {
+            return ""
+        }
+        return ChecklistText(text).otherText
     }
 
     /// The checklist of the current work, once newer messages have moved it up.
@@ -101,9 +136,9 @@ private struct SuggestionButton: View {
             .font(.system(size: 13.5))
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
-            .background(isHovered ? Theme.hover : Theme.raised, in: RoundedRectangle(cornerRadius: 10))
-            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.border) }
-            .contentShape(RoundedRectangle(cornerRadius: 10))
+            .background(isHovered ? Theme.hover : Theme.raised, in: RoundedRectangle(cornerRadius: Layout.rowCorner))
+            .overlay { RoundedRectangle(cornerRadius: Layout.rowCorner).strokeBorder(Theme.border) }
+            .contentShape(RoundedRectangle(cornerRadius: Layout.rowCorner))
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
@@ -135,10 +170,7 @@ private struct ChatItemView: View {
     var body: some View {
         switch item.content {
         case .user(let text):
-            MessageWithActions(
-                text: text, isUserMessage: true,
-                onRewind: model.canRewind(session) ? { askToRewind() } : nil
-            ) {
+            UserMessageWithActions(text: text, onRewind: model.canRewind(session) ? { askToRewind() } : nil) {
                 UserMessage(text: text, selection: selection)
             }
         case .images(let images):
@@ -152,17 +184,14 @@ private struct ChatItemView: View {
         case .quote(let quote):
             QuoteView(quote: quote)
         case .agent(let text):
-            let isBeingWritten = model.isWorking(session.id) && item.id == session.items.latestMessage?.id
             // A checklist in the text moves to its own entry once the message is complete.
-            let text = ChecklistText(text).otherText
-            MessageWithActions(
-                text: text, isUserMessage: false, isAlwaysShown: isLatestReply, isHidden: isBeingWritten
-            ) {
-                MarkdownText(text, isAnimated: isAnimated, selection: selection, fileLinks: fileLinks)
-            }
+            MarkdownText(
+                ChecklistText(text).otherText, isAnimated: isAnimated, selection: selection, fileLinks: fileLinks)
         case .tools(let tools):
             let isInProgress = model.isWorking(session.id) && item.id == session.items.latestMessage?.id
-            ToolList(tools: tools, isInProgress: isInProgress, isAnimated: isAnimated)
+            ToolList(
+                tools: tools, changedFiles: session.items.changedFiles(byToolsNear: item.id), fileLinks: fileLinks,
+                isInProgress: isInProgress, isAnimated: isAnimated)
         case .checklist(let checklist):
             ChecklistView(checklist: checklist)
                 .entrance(isAnimated: isAnimated)
@@ -197,17 +226,6 @@ private struct ChatItemView: View {
             }
             .entrance(isAnimated: isAnimated)
         }
-    }
-
-    /// The newest reply shows its copy button without the pointer, so that people know it exists.
-    private var isLatestReply: Bool {
-        let latestReply = session.items.last { item in
-            if case .agent = item.content {
-                return true
-            }
-            return false
-        }
-        return item.id == latestReply?.id
     }
 
     /// Nil until the files of the project are known.
@@ -249,7 +267,7 @@ private struct ProblemView: View {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.bad)
             Text(text).textSelection(.enabled)
         }
-        .font(.system(size: 13.5))
+        .font(.system(size: 13))
     }
 }
 
@@ -312,8 +330,8 @@ private struct SelectedCode: View {
                 TextLink("Open", action: onOpen)
             }
             .font(.system(size: 13))
-            .padding(.horizontal, 16)
-            .frame(height: 42)
+            .padding(.horizontal, Layout.cardMargin)
+            .frame(height: 40)
             HorizontalLine()
             VStack(alignment: .leading, spacing: 5) {
                 ForEach(Array(lines.prefix(maxVisibleLines).enumerated()), id: \.offset) { _, line in
@@ -327,11 +345,12 @@ private struct SelectedCode: View {
                 }
             }
             .font(Theme.code(12))
-            .padding(16)
+            .padding(.horizontal, Layout.cardMargin)
+            .padding(.vertical, 12)
         }
         .lineLimit(1)
-        .background(Theme.codeBlock, in: RoundedRectangle(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line) }
+        .background(Theme.codeBlock, in: RoundedRectangle(cornerRadius: Layout.cardCorner))
+        .overlay { RoundedRectangle(cornerRadius: Layout.cardCorner).strokeBorder(Theme.line) }
         .frame(maxWidth: 560, alignment: .trailing)
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
@@ -343,11 +362,9 @@ private struct UserMessage: View {
 
     var body: some View {
         MarkdownText(text, isAsNarrowAsText: true, selection: selection)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 14)
-            .background(Theme.bubble, in: RoundedRectangle(cornerRadius: 18))
-            .frame(maxWidth: 560, alignment: .trailing)
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.horizontal, Layout.cardMargin)
+            .padding(.vertical, 11)
+            .background(Theme.bubble, in: RoundedRectangle(cornerRadius: Layout.cardCorner))
     }
 }
 
@@ -355,6 +372,10 @@ private struct UserMessage: View {
 /// the agent is still adding to one, its latest actions stay visible.
 private struct ToolList: View {
     var tools: [ToolUse]
+    /// How much a file changed, by the id of the tool that edited it.
+    var changedFiles: [String: ChangedFile]
+    /// Nil until the files of the project are known.
+    var fileLinks: MarkdownText.FileLinks?
     /// True while the agent can still add to this list.
     var isInProgress: Bool
     var isAnimated: Bool
@@ -369,19 +390,19 @@ private struct ToolList: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 7) {
             if tools.count > maxVisibleTools {
                 Button {
                     isOpen.toggle()
                 } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: isOpen ? "chevron.down" : "chevron.right")
-                            .font(.system(size: 10, weight: .semibold))
-                            .frame(width: 16)
                         // Only the digits that change roll over to the new number.
                         Text("\(tools.count) actions")
+                            .fontWeight(.medium)
                             .contentTransition(.numericText(value: Double(tools.count)))
                             .animation(.easeOut(duration: 0.25), value: tools.count)
+                        Image(systemName: isOpen ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
                     }
                     .contentShape(Rectangle())
                 }
@@ -389,7 +410,7 @@ private struct ToolList: View {
                 .entrance(isAnimated: isAnimated)
             }
             ForEach(visibleTools) { tool in
-                ToolRow(tool: tool)
+                ToolRow(tool: tool, changedFile: changedFiles[tool.id], fileLinks: fileLinks)
                     .entrance(isAnimated: isAnimated)
                     // New rows have their own entrance. Rows that leave fade out.
                     .transition(.asymmetric(insertion: .identity, removal: .opacity))
@@ -401,18 +422,29 @@ private struct ToolList: View {
     }
 }
 
+/// One thing that the agent did, such as "Edited client.go +18 -1". A click on an action with
+/// one file opens the file, unless there are details to show.
 private struct ToolRow: View {
     var tool: ToolUse
+    /// Nil when it is not known how much this action changed.
+    var changedFile: ChangedFile?
+    var fileLinks: MarkdownText.FileLinks?
     @State private var isOpen = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Button {
-                isOpen.toggle()
+                if tool.details.isEmpty, let linkedFile {
+                    fileLinks?.onOpen(linkedFile.link)
+                } else {
+                    isOpen.toggle()
+                }
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: icon).font(.system(size: 11)).frame(width: 16)
-                    Text(tool.title).lineLimit(1)
+                    Text(title).lineLimit(1)
+                    if let changedFile {
+                        ChangeCounts(files: [changedFile])
+                    }
                     if tool.status == .failed {
                         Text("Didn't work").foregroundStyle(Theme.bad)
                     }
@@ -420,22 +452,34 @@ private struct ToolRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .allowsHitTesting(!tool.details.isEmpty)
+            .allowsHitTesting(!tool.details.isEmpty || linkedFile != nil)
             if isOpen {
                 CodeBlock(text: tool.details)
-                    .padding(.leading, 24)
             }
         }
     }
 
-    private var icon: String {
-        switch tool.kind {
-        case .read: return "doc.text"
-        case .edit: return "pencil"
-        case .command: return "terminal"
-        case .search: return "magnifyingglass"
-        case .other: return "circle.dotted"
+    /// The file that this action read or edited. Nil when there is none, or more than one.
+    private var linkedFile: FileNames.Match? {
+        guard tool.kind == .edit || tool.kind == .read, let matches = fileLinks?.names.links(in: tool.title), matches.count == 1 else {
+            return nil
         }
+        return matches[0]
+    }
+
+    /// The first word says what was done, so it is a bit stronger than the rest.
+    private var title: AttributedString {
+        var title = AttributedString(tool.title)
+        title.foregroundColor = Theme.faint
+        let firstWordEnd = tool.title.firstIndex(of: " ") ?? tool.title.endIndex
+        if let firstWord = Range(tool.title.startIndex..<firstWordEnd, in: title) {
+            title[firstWord].foregroundColor = Theme.soft
+            title[firstWord].font = .system(size: 13, weight: .medium)
+        }
+        if let linkedFile, let name = Range(linkedFile.range, in: title) {
+            title[name].foregroundColor = Theme.link
+        }
+        return title
     }
 }
 
@@ -443,6 +487,7 @@ private struct ToolRow: View {
 private struct ChangesSummary: View {
     @Environment(AppModel.self) private var model
     var files: [ChangedFile]
+    @State private var isHovered = false
     private let maxShownFiles = 6
 
     var body: some View {
@@ -454,14 +499,13 @@ private struct ChangesSummary: View {
             Button {
                 model.showChanges()
             } label: {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text(files.count == 1 ? "1 file changed" : "\(files.count) files changed")
-                            .font(.system(size: 13.5, weight: .medium))
-                        Spacer()
-                        ChangeCounts(files: files)
+                VStack(alignment: .leading, spacing: 10) {
+                    ViewThatFits(in: .horizontal) {
+                        header(showsFolder: true, showsCounts: true)
+                        header(showsFolder: false, showsCounts: true)
+                        header(showsFolder: false, showsCounts: false)
                     }
-                    ForEach(files.prefix(maxShownFiles), id: \.path) { file in
+                    ForEach(listedFiles.prefix(maxShownFiles), id: \.path) { file in
                         HStack {
                             Text(file.path).foregroundStyle(Theme.soft).lineLimit(1).truncationMode(.middle)
                             Spacer()
@@ -474,12 +518,41 @@ private struct ChangesSummary: View {
                     }
                 }
                 .padding(.horizontal, Layout.cardMargin)
-                .padding(.vertical, 18)
-                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line) }
+                .padding(.vertical, 12)
+                .overlay { RoundedRectangle(cornerRadius: Layout.cardCorner).strokeBorder(Theme.line) }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .onHover { isHovered = $0 }
         }
+    }
+
+    /// A single file fits in the first line, so it needs no list.
+    private var listedFiles: [ChangedFile] { return files.count == 1 ? [] : files }
+
+    private func header(showsFolder: Bool, showsCounts: Bool) -> some View {
+        HStack(spacing: 10) {
+            Text(files.count == 1 ? "1 file changed" : "\(files.count) files changed")
+                .font(.system(size: 13, weight: .medium))
+                .layoutPriority(1)
+            if files.count == 1 {
+                Text(showsFolder ? files[0].path : FileTree.name(of: files[0].path))
+                    .font(Theme.code(12.5))
+                    .foregroundStyle(Theme.soft)
+                    .truncationMode(.middle)
+            }
+            if showsCounts {
+                ChangeCounts(files: files)
+            }
+            Spacer(minLength: 0)
+            // The whole card is the button. This only shows what a click does.
+            Text("Review")
+                .font(.system(size: 13, weight: .medium))
+                .padding(.horizontal, 12)
+                .frame(height: 26)
+                .background(isHovered ? Theme.selected : Theme.bubble, in: Capsule())
+        }
+        .lineLimit(1)
     }
 }
 
@@ -529,12 +602,12 @@ private struct PlanView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(plan.title).font(.system(size: 14, weight: .semibold))
+                Text(plan.title).font(.system(size: 13.5, weight: .semibold))
                 Spacer()
                 Text(progress).font(.system(size: 13)).foregroundStyle(Theme.soft)
             }
             .padding(.horizontal, Layout.cardMargin)
-            .frame(height: 54)
+            .frame(height: 48)
             ForEach(Array(plan.steps.enumerated()), id: \.element.id) { index, step in
                 HorizontalLine()
                 stepRow(step, number: index + 1, isCurrent: isInUse && index == plan.currentStepIndex)
@@ -542,8 +615,8 @@ private struct PlanView: View {
                     .entrance(isAnimated: isAnimated, delaySeconds: Double(index + 1) * secondsBetweenSteps)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line) }
+        .clipShape(RoundedRectangle(cornerRadius: Layout.cardCorner))
+        .overlay { RoundedRectangle(cornerRadius: Layout.cardCorner).strokeBorder(Theme.line) }
     }
 
     private var progress: String {
@@ -569,7 +642,7 @@ private struct PlanView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Layout.cardMargin)
-        .padding(.vertical, 18)
+        .padding(.vertical, 14)
         .background(isCurrent ? Theme.note : Color.clear)
     }
 

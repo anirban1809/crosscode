@@ -1,4 +1,5 @@
 using System.Windows.Documents;
+using System.Windows.Shapes;
 
 namespace Crosscode;
 
@@ -8,6 +9,9 @@ namespace Crosscode;
 /// </summary>
 public sealed class ChangesPanel : View
 {
+    /// <summary>The space around the cards. It is small, because lines of code need the width.</summary>
+    private const double CardsMargin = 14;
+
     private static AppModel Model => App.Model;
 
     private readonly Func<ChatSession> session;
@@ -21,7 +25,7 @@ public sealed class ChangesPanel : View
         sessionId = session().Id;
         Dynamic content = Dynamic.Show(() => Model.Files.IsEmpty, isEmpty => isEmpty ? MakeEmptyNote() : MakeContent());
         // No green glow here, because green means "added" in this panel.
-        Child = Ui.Box(Ui.Column(0, MakeHeader(), Ui.HorizontalLine(), content.Grows())).Background(Theme.Window);
+        Child = Ui.Box(Ui.Column(0, MakeHeader(), content.Grows())).Background(Theme.Window);
     }
 
     private bool IsWorking() => Model.IsWorking(sessionId);
@@ -39,14 +43,16 @@ public sealed class ChangesPanel : View
 
     private TopBar MakeHeader()
     {
+        Stack title = Ui.Row(7,
+            Ui.Icon("plus.forwardslash.minus", 14), Ui.Text("Changes", 13).Weight(FontWeights.Medium));
         Stack titles = Ui.Row(12,
-            Ui.Text("Changes", 14.5).Weight(FontWeights.SemiBold),
+            Ui.Box(title, Layout.RowCorner).Background(Theme.Bubble).Padding(12, 0).Sized(height: 30),
             new ChangeCounts(() => ChangedFilesList.From(Model.Files)));
         Button closeButton = Buttons.Quiet(Ui.Icon("xmark", 13, 1.8), () => Model.HideChanges())
             .Named("Close the changes").Tip("Close");
         // Lets a drag that starts on the text move the window.
         Stack content = Ui.Row(12, titles.IgnoringClicks(), Ui.Spacer(), closeButton);
-        return new TopBar(content, Layout.SidePanelMargin, 14);
+        return new TopBar(content, CardsMargin, CardsMargin);
     }
 
     private TextBlock MakeEmptyNote()
@@ -64,7 +70,7 @@ public sealed class ChangesPanel : View
         var list = new LazyList<ChangesRow>(MakeRow);
         list.Shows(() => (Model.Files, Step: StepInReview(), OpenHunks: openHunkIds.Value), shown =>
             list.Show(MakeRows(shown.Files, shown.Step, shown.OpenHunks)));
-        return Ui.Column(0, list.Grows(), Ui.HorizontalLine(), MakeFooter());
+        return Ui.Column(0, list.Grows(), MakeFooter());
     }
 
     // MARK: Rows
@@ -77,16 +83,23 @@ public sealed class ChangesPanel : View
         List<ChangesRow> rows = [];
         foreach (FileDiff file in files)
         {
-            rows.Add(new ChangesRow.File(file));
+            rows.Add(new ChangesRow.File(file) { IsFirstInCard = true });
+            Hunk? hunkBefore = null;
             foreach (Hunk hunk in file.Hunks)
             {
+                if (hunkBefore is not null)
+                {
+                    rows.Add(new ChangesRow.UnchangedLines(hunk.Id, hunk.UnchangedLineCountAfter(hunkBefore)));
+                }
+                hunkBefore = hunk;
                 AddRows(rows, file, hunk, openHunkIds.Contains(hunk.Id));
                 if (notes.TryGetValue(hunk.Id, out HunkNotes? hunkNotes))
                 {
                     rows.Add(new ChangesRow.Notes(hunk.Id, hunkNotes));
                 }
-                rows.Add(new ChangesRow.Line(hunk.Id));
             }
+            rows[^1] = rows[^1] with { IsLastInCard = true };
+            rows.Add(new ChangesRow.SpaceBelowCard(file.Path));
         }
         if (step is not null)
         {
@@ -112,19 +125,44 @@ public sealed class ChangesPanel : View
 
     private UIElement MakeRow(ChangesRow row)
     {
+        UIElement content = MakeContentOf(row);
+        FrameworkElement place = row is ChangesRow.SpaceBelowCard or ChangesRow.SecondOpinion
+            ? Ui.Box(content)
+            : new CardPart(content, row.IsFirstInCard, row.IsLastInCard);
+        return place.Margin(CardsMargin, 0);
+    }
+
+    private UIElement MakeContentOf(ChangesRow row)
+    {
         return row switch
         {
-            ChangesRow.File file => new FileHeader(file.Diff),
+            ChangesRow.File file => new FileHeader(file.Diff, hasLineBelow: !row.IsLastInCard),
             ChangesRow.Space => new Border { Height = HunkView.VerticalMargin },
             ChangesRow.Code code => new CodeRow(code.DiffLine, code.FileName),
             ChangesRow.MoreLines more => HunkView.MakeMoreLinesLink(
                 more.LineCount, () => openHunkIds.Value = openHunkIds.Value.Adding(more.HunkId)),
             ChangesRow.Notes notes => new HunkNotesView(sessionId, notes.HunkNotes),
-            ChangesRow.Line => Ui.HorizontalLine(),
+            ChangesRow.UnchangedLines lines => MakeUnchangedLines(lines.Count),
+            ChangesRow.SpaceBelowCard => new Border { Height = CardsMargin },
             ChangesRow.SecondOpinion => Ui.Box(MakeSecondOpinion())
-                .Padding(Layout.SidePanelMargin, Layout.SidePanelMargin),
+                .Padding(Layout.CardMargin, 0, Layout.CardMargin, CardsMargin),
             _ => throw new InvalidOperationException("There is no other kind of row.")
         };
+    }
+
+    /// <summary>Stands between two parts of a file, where lines are left out.</summary>
+    private static UIElement MakeUnchangedLines(int count)
+    {
+        if (count == 0)
+        {
+            return Ui.HorizontalLine();
+        }
+        TextBlock text = Ui.Text(count == 1 ? "1 unchanged line" : $"{count} unchanged lines", 12, Theme.Faint)
+            .Align(vertical: VerticalAlignment.Center);
+        return Ui.Column(0,
+            Ui.HorizontalLine(),
+            Ui.Box(text).Background(Theme.CodeBlock).Padding(Layout.CardMargin, 0).Sized(height: 26),
+            Ui.HorizontalLine());
     }
 
     private Dynamic MakeSecondOpinion()
@@ -164,8 +202,8 @@ public sealed class ChangesPanel : View
                 ? () => Model.AcceptStep(sessionId)
                 : () => Model.CommitChanges(sessionId), isPrimary: true));
         return Ui.Row(10, discardButton, folderButton, Ui.Spacer(), mainButton)
-            .Sized(height: 74)
-            .Margin(Layout.SidePanelMargin, 0)
+            .Sized(height: 62)
+            .Margin(CardsMargin, 0)
             .EnabledWhen(() => !IsWorking());
     }
 
@@ -212,6 +250,10 @@ public sealed class ChangesPanel : View
 /// <summary>One row of the list. The ids make each row different from all others.</summary>
 internal abstract record ChangesRow
 {
+    /// <summary>The rows of one file look like one card.</summary>
+    public bool IsFirstInCard { get; init; }
+    public bool IsLastInCard { get; init; }
+
     public sealed record File(FileDiff Diff) : ChangesRow;
     /// <summary>The space above or below the lines of code.</summary>
     public sealed record Space(string HunkId, bool IsAbove) : ChangesRow;
@@ -219,13 +261,43 @@ internal abstract record ChangesRow
     /// <summary>The link that shows all lines of a long part.</summary>
     public sealed record MoreLines(string HunkId, int LineCount) : ChangesRow;
     public sealed record Notes(string HunkId, HunkNotes HunkNotes) : ChangesRow;
-    public sealed record Line(string HunkId) : ChangesRow;
+    /// <summary>The place above a part of a file where lines are left out.</summary>
+    public sealed record UnchangedLines(string HunkId, int Count) : ChangesRow;
+    public sealed record SpaceBelowCard(string FileName) : ChangesRow;
     public sealed record SecondOpinion : ChangesRow;
+}
+
+/// <summary>
+/// Draws the part of a card that belongs to this row. One view for the whole card would make a
+/// long file slow, because all of its lines would be made at once.
+/// </summary>
+internal sealed class CardPart : View
+{
+    private const double CornerRadius = 14;
+
+    public CardPart(UIElement content, bool isFirst, bool isLast)
+    {
+        double top = isFirst ? CornerRadius : 0;
+        double bottom = isLast ? CornerRadius : 0;
+        Border border = Ui.Box(null).Bordered(Theme.Line).IgnoringClicks();
+        border.CornerRadius = new CornerRadius(top, top, bottom, bottom);
+        border.BorderThickness = new Thickness(1, isFirst ? 1 : 0, 1, isLast ? 1 : 0);
+        Child = Ui.Layers(content, border);
+        if (isFirst || isLast)
+        {
+            // Keeps the corners of the content round as well. Corners outside of this part are not visible.
+            SizeChanged += (_, change) => content.Clip = new RectangleGeometry(
+                new Rect(
+                    0, isFirst ? 0 : -CornerRadius, change.NewSize.Width,
+                    change.NewSize.Height + (isFirst && isLast ? 0 : CornerRadius)),
+                CornerRadius, CornerRadius);
+        }
+    }
 }
 
 public sealed class FileHeader : View
 {
-    public FileHeader(FileDiff file)
+    public FileHeader(FileDiff file, bool hasLineBelow = true)
     {
         const double textSize = 12.5;
         var path = new MiddleTrimmedText(() => file.Path, textSize);
@@ -238,10 +310,10 @@ public sealed class FileHeader : View
             file.IsBinary
                 ? Ui.CodeText("Not a text file", textSize, Theme.Soft).Weight(FontWeights.Medium)
                 : null)
-            .Margin(Layout.SidePanelMargin, 0);
+            .Margin(Layout.CardMargin, 0);
         Child = Ui.Layers(
             Ui.Box(row).Background(Theme.CodeBlock),
-            Ui.HorizontalLine().Align(vertical: VerticalAlignment.Bottom)).Sized(height: 46);
+            hasLineBelow ? Ui.HorizontalLine().Align(vertical: VerticalAlignment.Bottom) : null).Sized(height: 42);
     }
 }
 
@@ -250,7 +322,7 @@ public sealed class HunkView : View
 {
     /// <summary>Drawing thousands of lines at once would make the window freeze.</summary>
     internal const int MaxLines = 300;
-    internal const double VerticalMargin = 12;
+    internal const double VerticalMargin = 8;
 
     public HunkView(string fileName, Hunk hunk)
     {
@@ -280,45 +352,45 @@ public sealed class HunkView : View
 
     internal static Button MakeMoreLinesLink(int lineCount, Action action)
     {
-        return Buttons.TextLink($"Show all {lineCount} lines", action, 13).Margin(Layout.SidePanelMargin, 8);
+        return Buttons.TextLink($"Show all {lineCount} lines", action, 13).Margin(Layout.CardMargin, 8);
     }
 }
 
-/// <summary>One line of code with its number, and a sign when it was added or removed.</summary>
+/// <summary>One line of code with its number, and a mark when it was added or removed.</summary>
 internal sealed class CodeRow : View
 {
-    private const double SignWidth = 24;
+    private const double MarkWidth = 3;
+    private const double SpaceAfterNumber = 14;
     private const double SpaceBetweenLines = 10;
-    private const double NumberWidthPerTextSize = 3.6;
+    private const double NumberWidthPerTextSize = 3.4;
 
     public CodeRow(DiffLine line, string fileName)
     {
         TextBlock number = MakeText(line.Number.ToString(), Theme.LineNumber);
         number.HorizontalAlignment = HorizontalAlignment.Right;
-        TextBlock sign = MakeText(SignOf(line.Kind), line.Kind == DiffLineKind.Removed ? Theme.Bad : Theme.Good);
-        sign.HorizontalAlignment = HorizontalAlignment.Center;
         TextBlock code = MakeText("", Theme.Ink);
         code.TextWrapping = TextWrapping.Wrap;
         AddColoredText(code, line.Text, fileName);
         code.Selectable();
+        // A screen reader can't see the mark.
+        code.Named(SpokenStart(line.Kind) + line.Text);
 
-        // The number and the sign stay next to the first line when the code needs more than one.
+        // The number stays next to the first line when the code needs more than one.
         Border numberPlace = Ui.Box(number).Align(vertical: VerticalAlignment.Top);
-        Border signPlace = Ui.Box(sign).Sized(width: SignWidth).Align(vertical: VerticalAlignment.Top);
-        Border codePlace = Ui.Box(code);
-        Stack row = Ui.Row(0, numberPlace, signPlace, codePlace.Grows());
-        Child = Ui.Box(row).Padding(0, 0, 16, 0).Background(BackgroundOf(line.Kind));
+        Border codePlace = Ui.Box(code).Margin(SpaceAfterNumber, 0, 0, 0);
+        Stack row = Ui.Row(0, numberPlace, codePlace.Grows());
+        Child = Ui.Layers(
+            Ui.Box(row).Padding(0, 0, 16, 0).Background(BackgroundOf(line.Kind)),
+            MakeMark(line.Kind));
 
         this.Watch(_ =>
         {
             double textSize = AppSettings.CodeTextSize;
             double rowHeight = textSize + SpaceBetweenLines;
             number.FontSize = textSize;
-            sign.FontSize = textSize;
             code.FontSize = textSize;
             numberPlace.Width = textSize * NumberWidthPerTextSize;
             numberPlace.Height = rowHeight;
-            signPlace.Height = rowHeight;
             codePlace.MinHeight = rowHeight;
         });
     }
@@ -339,12 +411,47 @@ internal sealed class CodeRow : View
         }
     }
 
-    private static string SignOf(DiffLineKind kind) => kind switch
+    private static string SpokenStart(DiffLineKind kind) => kind switch
     {
-        DiffLineKind.Added => "+",
-        DiffLineKind.Removed => "-",
+        DiffLineKind.Added => "Added: ",
+        DiffLineKind.Removed => "Removed: ",
         _ => ""
     };
+
+    /// <summary>
+    /// A solid bar for added lines and a dashed one for removed lines, so that nobody has to tell them
+    /// apart by their color. Null for a line that did not change.
+    /// </summary>
+    private static Rectangle? MakeMark(DiffLineKind kind)
+    {
+        if (kind == DiffLineKind.Same)
+        {
+            return null;
+        }
+        bool isRemoved = kind == DiffLineKind.Removed;
+        Rectangle mark = new Rectangle { Width = MarkWidth, OpacityMask = isRemoved ? Dashes : null }
+            .Fill(isRemoved ? Theme.Bad : Theme.Good);
+        return mark.Align(HorizontalAlignment.Left).IgnoringClicks();
+    }
+
+    private static readonly DrawingBrush Dashes = MakeDashes();
+
+    /// <summary>Lets the color through in short pieces, with gaps between them.</summary>
+    private static DrawingBrush MakeDashes()
+    {
+        const double dashHeight = 3;
+        const double gapHeight = 2.5;
+        var dashAndGap = new Rect(0, 0, MarkWidth, dashHeight + gapHeight);
+        var dash = new RectangleGeometry(new Rect(0, 0, MarkWidth, dashHeight));
+        var brush = new DrawingBrush(new GeometryDrawing(Brushes.Black, null, dash))
+        {
+            TileMode = TileMode.Tile,
+            Viewbox = dashAndGap, ViewboxUnits = BrushMappingMode.Absolute,
+            Viewport = dashAndGap, ViewportUnits = BrushMappingMode.Absolute
+        };
+        brush.Freeze();
+        return brush;
+    }
 
     private static ThemeColor BackgroundOf(DiffLineKind kind) => kind switch
     {
@@ -382,7 +489,7 @@ internal sealed class HunkNotesView : View
             parts.Children.Add(MakeReviewNote(note));
         }
         Child = Ui.Box(parts)
-            .Padding(Layout.SidePanelMargin, 20)
+            .Padding(Layout.CardMargin, 16)
             .Background(isExplained ? Theme.Note : Theme.Clear);
     }
 

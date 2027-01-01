@@ -5,8 +5,6 @@ internal sealed class UsageSection : View
 {
     private const double TextSize = 13;
     private const double ArrowSize = 12;
-    /// <summary>In line with the words "Overall usage", to the right of the arrow.</summary>
-    private const double Indent = 18;
 
     private static AppModel Model => App.Model;
 
@@ -14,9 +12,9 @@ internal sealed class UsageSection : View
     {
         Dynamic agents = Dynamic.When(() => AppSettings.ShowsEachAgent, () =>
             Ui.Column(16).ForEach(() => Model.Harnesses, harness => harness.Kind, MakeAgentRow)
-                .Margin(Indent, 0, 0, 0));
-        Stack content = Ui.Column(16, MakeOverallUsage(), agents).Margin(8, 16, 8, 20);
-        Child = Ui.Column(0, Ui.HorizontalLine(), Ui.Scroll(content).Shrinks());
+                .Margin(0, 14, 0, 14));
+        Stack content = Ui.Column(0, MakeOverallUsage(), agents).Margin(SidebarColumns.Icon, 8, SidebarColumns.Icon, 0);
+        Child = Ui.Scroll(content);
     }
 
     // MARK: All agents together
@@ -26,21 +24,21 @@ internal sealed class UsageSection : View
     private static Button MakeOverallUsage()
     {
         Icon arrow = Ui.Icon("chevron.down", ArrowSize, 1.8).Foreground(Theme.Faint);
-        arrow.Watch(icon => icon.Name = AppSettings.ShowsEachAgent ? "chevron.down" : "chevron.right");
-        TextBlock usedText = Ui.Text("", TextSize, Theme.Soft).ShownWhen(() => OverallUsedPercent is not null);
-        usedText.Watch(text => text.Text = $"{PercentText(OverallUsedPercent ?? 0)} used");
-        FrameworkElement bar = MakeBar(() => OverallUsedPercent ?? 0).Margin(Indent, 0, 0, 0)
+        arrow.Watch(icon => icon.Name = AppSettings.ShowsEachAgent ? "chevron.down" : "chevron.up");
+        TextBlock usedText = Ui.Text("", 12, Theme.Soft).ShownWhen(() => OverallUsedPercent is not null);
+        usedText.Watch(text => text.Text = PercentText(OverallUsedPercent ?? 0));
+        FrameworkElement bar = MakeBar(() => OverallUsedPercent ?? 0)
             .ShownWhen(() => OverallUsedPercent is not null);
 
-        Stack titleRow = Ui.Row(6,
-            arrow, Ui.Text("Overall usage", TextSize).Weight(FontWeights.SemiBold).Grows(), usedText);
-        Border label = Ui.Box(Ui.Column(8, titleRow, bar)).Background(Theme.Clear);
+        // The place of the bar also grows without the bar, which keeps the arrow at the right.
+        Stack row = Ui.Row(12, Ui.Text("Usage"), Ui.Box(bar).Grows(), usedText, arrow);
+        Border label = Ui.Box(row).Background(Theme.Clear).Sized(height: 32);
         Button button = Buttons.Plain(label, () => AppSettings.ShowsEachAgent = !AppSettings.ShowsEachAgent);
         button.Watch(shown =>
         {
             string hint = AppSettings.ShowsEachAgent ? "Hides each agent" : "Shows each agent";
             string used = OverallUsedPercent is { } percent ? $", {PercentText(percent)} used" : "";
-            shown.Named($"Overall usage{used}. {hint}");
+            shown.Named($"Usage{used}. {hint}");
         });
         return button.Tip(
             "The average of your agents. Each agent counts with its fullest limit, once it has reported it.");

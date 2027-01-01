@@ -19,7 +19,7 @@ take() {
     for appearance in light dark; do
         "$app" --screenshot "$output_folder/$number-$name-$appearance.png" --scene "$scene" \
             --terminal "$terminal" \
-            -appearance "$appearance" -colorScheme crosscode -sidebarGrouping "$grouping" -showsEachAgent YES -zoomPercent 100 \
+            -appearance "$appearance" -colorScheme crosscode -sidebarGrouping "$grouping" -showsEachAgent NO -zoomPercent 100 \
             -ApplePersistenceIgnoreState YES 2>/dev/null &
     done
     wait
@@ -76,3 +76,5 @@ take 47 pluginVersions project hidden plugin-versions
 take 48 settingsLanguages project hidden settings-languages
 take 49 missingLanguage project hidden missing-language
 take 50 installLanguage project hidden install-language
+take 51 addMenu project hidden add-menu
+take 52 shortTurns project hidden short-turns

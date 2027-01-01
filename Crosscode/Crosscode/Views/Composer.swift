@@ -9,6 +9,8 @@ struct Composer: View {
     @Binding var images: [DraftImage]
     var placeholder: String
     var agent: AgentChoice?
+    /// Nil where the user can't choose what the agent may do.
+    var permissions: PermissionChoice?
     /// Lines of code that the message is about.
     var attachedCode: CodeSelection?
     /// Text from the conversation that the message is about.
@@ -68,23 +70,24 @@ struct Composer: View {
                 }
                 .accessibilityLabel("Message")
                 .accessibilityHint(placeholder)
-                .padding(.horizontal, 20)
-                .padding(.top, hasAttachment ? 2 : 18)
+                .padding(.horizontal, Layout.cardMargin)
+                .padding(.top, hasAttachment ? 2 : 16)
 
             // Next to an open side panel, the box can be too narrow for all the names.
             ViewThatFits(in: .horizontal) {
-                buttons(showsModel: true, showsEffort: true)
-                buttons(showsModel: false, showsEffort: true)
-                buttons(showsModel: false, showsEffort: false)
+                buttons(showsModel: true, showsEffort: true, showsPermission: true)
+                buttons(showsModel: true, showsEffort: false, showsPermission: true)
+                buttons(showsModel: true, showsEffort: false, showsPermission: false)
+                buttons(showsModel: false, showsEffort: false, showsPermission: false)
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 12)
+            // The plus sign lines up with the text, and the round button with the corner of the box.
+            .padding(.horizontal, 8)
+            .padding(.bottom, 8)
         }
-        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 18))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18)
-                .strokeBorder(Theme.border)
+        .background {
+            box.fill(Theme.raised).shadow(color: .black.opacity(0.07), radius: 12, y: 4)
         }
+        .overlay { box.strokeBorder(Theme.border) }
         .overlay {
             if isDraggingOver {
                 dropHint
@@ -113,6 +116,8 @@ struct Composer: View {
             }
         }
     }
+
+    private var box: RoundedRectangle { return RoundedRectangle(cornerRadius: Layout.messageBoxCorner) }
 
     // MARK: Commands
 
@@ -214,10 +219,8 @@ struct Composer: View {
         Text("Drop to add to your message")
             .font(.system(size: 14, weight: .medium))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Theme.raised.opacity(0.92), in: RoundedRectangle(cornerRadius: 18))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.accent, lineWidth: 2)
-            }
+            .background(Theme.raised.opacity(0.92), in: box)
+            .overlay { box.strokeBorder(Theme.accent, lineWidth: 2) }
             .allowsHitTesting(false)
     }
 
@@ -248,9 +251,61 @@ struct Composer: View {
         message += paths.joined(separator: " ") + " "
     }
 
-    private func buttons(showsModel: Bool, showsEffort: Bool) -> some View {
+    // MARK: Buttons
+
+    static let addMenuName = "Add to your message"
+
+    private var addMenu: some View {
+        MenuButton(name: Self.addMenuName, width: 270, opensAbove: opensListsAbove) {
+            // These two only work at the start of a message.
+            let canStartWithName = message.isEmpty
+            var items = [
+                MenuItem(title: "Pictures or files...", details: "You can also drop them here", action: chooseFiles),
+                MenuItem(
+                    title: "Command or skill", details: "The same as typing /", isEnabled: canStartWithName
+                ) { message = "/" }
+            ]
+            if onOpenPlugin != nil && !model.mentionSuggestions(for: "@").isEmpty {
+                items.append(MenuItem(
+                    title: "Plugin", details: "The same as typing @", isEnabled: canStartWithName
+                ) { message = "@" })
+            }
+            return items
+        } label: {
+            Image(systemName: "plus").font(.system(size: 14))
+        }
+        .tip(Self.addMenuName)
+    }
+
+    /// This window belongs to macOS. It also gives Crosscode permission to read the files.
+    private func chooseFiles() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = true
+        panel.prompt = "Add"
+        guard panel.runModal() == .OK else {
+            return
+        }
+        let files = AddedFiles(panel.urls)
+        if !files.images.isEmpty {
+            addImages(files.images)
+        }
+        if !files.otherPaths.isEmpty {
+            addPaths(files.otherPaths)
+        }
+        startTyping()
+    }
+
+    private func buttons(showsModel: Bool, showsEffort: Bool, showsPermission: Bool) -> some View {
         HStack(spacing: 2) {
-            Spacer()
+            addMenu
+            if let permissions {
+                PermissionMenu(
+                    agent: agent, choice: permissions, showsName: showsPermission, opensAbove: opensListsAbove)
+                    // The agent already works with the mode it started with.
+                    .disabled(isWorking)
+            }
+            Spacer(minLength: 8)
             ModelButton(
                 agent: agent, showsModel: showsModel, opensAbove: opensListsAbove, onChoose: onChooseAgent,
                 // The search field of the list took the keyboard away from the message.
@@ -339,8 +394,8 @@ struct Composer: View {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 14, weight: .semibold))
                     .frame(width: 32, height: 32)
-                    .foregroundStyle(isReady ? Theme.onAccent : Theme.faint)
-                    .background(isReady ? Theme.accent : Theme.track, in: Circle())
+                    .foregroundStyle(isReady ? Theme.onInk : Theme.faint)
+                    .background(isReady ? Theme.ink : Theme.track, in: Circle())
             }
             .buttonStyle(.plain)
             .disabled(!isReady)

@@ -131,6 +131,9 @@ final class AppModel {
         }
     }
     var sheet: Sheet?
+    /// The projects whose environments are open on the projects page. They stay open while the user
+    /// edits an environment on its own page.
+    var openProjectIDs: Set<UUID> = []
     private var pageBeforeEnvironment = Page.projects
     private var pageBeforeSettings = Page.newSession
     private var pageBeforeSkills = Page.newSession

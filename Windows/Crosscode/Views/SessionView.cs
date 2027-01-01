@@ -36,7 +36,8 @@ public sealed class Conversation : View
         sessionId = session().Id;
         Child = Ui.Column(0,
             MakeTopBar(),
-            Ui.HorizontalLine(),
+            // The bar of the open file next to it has a line too.
+            isInCodeView ? Ui.HorizontalLine() : null,
             new ChatView(session).Grows(),
             MakePermissionCard(),
             MakeComposer(),
@@ -53,7 +54,8 @@ public sealed class Conversation : View
             backButton = Buttons.QuietIcon("chevron.left", "All threads", () => Model.OpenNewSession(), 14, 2);
         }
         TextBlock place = Ui.Text("", 13, Theme.Soft).Watch(text => text.Text = Place());
-        var titles = new FirstThatFits(Ui.Row(10, MakeTitle(), place), Ui.Row(0, MakeTitle().Shrinks()));
+        Icon? folder = isInCodeView ? null : Ui.Icon("folder", 17).Foreground(Theme.Soft);
+        var titles = new FirstThatFits(Ui.Row(10, folder, MakeTitle(), place), Ui.Row(0, MakeTitle().Shrinks()));
         var titleArea = new WindowMovingArea(titles).Tip(WorkPlace);
 
         Stack changesLabel = Ui.Row(7,
@@ -67,7 +69,7 @@ public sealed class Conversation : View
 
     private TextBlock MakeTitle()
     {
-        return Ui.Text("", 14.5).Weight(FontWeights.SemiBold).Watch(text => text.Text = session().Title);
+        return Ui.Text("", 14).Weight(FontWeights.SemiBold).Watch(text => text.Text = session().Title);
     }
 
     /// <summary>The code view has less room, so there the button waits until there is something to see.</summary>
@@ -128,6 +130,9 @@ public sealed class Conversation : View
                 () => Model.DraftImages[sessionId] ?? [], images => Model.DraftImages[sessionId] = images),
             Placeholder = Placeholder,
             Agent = () => session().Agent,
+            Permissions = new PermissionChoice(
+                () => session().Mode, () => session().PermissionMode ?? PermissionModes.Standard,
+                mode => Model.SetPermissionMode(mode, sessionId)),
             AttachedCode = () => Model.RewoundCode[sessionId],
             AttachedText = () => Model.AttachedText[sessionId],
             IsWorking = () => Model.IsWorking(sessionId),
@@ -156,20 +161,14 @@ public sealed class Conversation : View
         Model.Send(message, sessionId, images, code, quote, openFile);
     }
 
-    private Stack MakeBottomRow()
+    private Dynamic MakeBottomRow()
     {
-        var permissionMenu = new PermissionMenu(
-            () => session().Agent, () => session().Mode, () => session().PermissionMode ?? PermissionModes.Standard,
-            mode => Model.SetPermissionMode(mode, sessionId), opensAbove: true)
-            // The agent already works with the mode it started with.
-            .EnabledWhen(() => !Model.IsWorking(sessionId));
         // Nothing is known before the first answer.
-        Dynamic contextMeter = Dynamic.When(
-            () => session().ContextUsage is not null, () => new ContextMeter(ContextUsageNow));
-        return Ui.Row(0, permissionMenu, Ui.Spacer(), contextMeter)
-            // The buttons have 8 points of space around their text, which lines it up with the box above.
-            .MaxWidth(Layout.ColumnWidth - 16)
-            .Margin(Layout.ColumnMargin + 8, 10, Layout.ColumnMargin + 8, 10);
+        return Dynamic.Show(() => session().ContextUsage is not null, hasUsage => hasUsage
+            ? Ui.Row(0, Ui.Spacer(), new ContextMeter(ContextUsageNow))
+                .MaxWidth(Layout.ColumnWidth - 16)
+                .Margin(Layout.ColumnMargin + 8, 6)
+            : new Border { Height = 18 });
     }
 
     /// <summary>The meter goes away together with the usage, but may ask once more before that.</summary>

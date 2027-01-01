@@ -132,6 +132,40 @@ public static partial class SampleData
         model.Activity[sessionId] = "Read config.go";
     }
 
+    // MARK: A session with several short questions
+
+    /// <summary>Has most kinds of entries close together, to see whether they fit with each other.</summary>
+    private static void ShowShortTurns(AppModel model, Guid sessionId)
+    {
+        const string answer = """
+            Here's the content of `errors.go`:
+
+            ```go
+            // StatusError says which code the carrier answered with.
+            type StatusError struct {
+                Code int
+            }
+            ```
+            """;
+        ReplaceItems(model, sessionId,
+        [
+            new ChatItem(new ChatItemContent.User("Add a type for carrier errors")),
+            new ChatItem(new ChatItemContent.Tools(
+            [
+                new ToolUse("1", ToolUseKind.Edit, "Edited errors.go", Status: ToolUseStatus.Failed),
+                new ToolUse("2", ToolUseKind.Edit, "Edited errors.go", Status: ToolUseStatus.Done)
+            ])),
+            new ChatItem(new ChatItemContent.Agent("Done. The type is in `carrier/errors.go`.")),
+            new ChatItem(new ChatItemContent.Changes([new ChangedFile("carrier/errors.go", 4, 0)])),
+            new ChatItem(new ChatItemContent.Quote(new QuotedText("The type is in carrier/errors.go."))),
+            new ChatItem(new ChatItemContent.User("Show me what you added")),
+            new ChatItem(new ChatItemContent.Tools(
+                [new ToolUse("3", ToolUseKind.Read, "Read errors.go", Status: ToolUseStatus.Done)])),
+            new ChatItem(new ChatItemContent.Agent(answer))
+        ]);
+        model.Page = new AppPage.Session(sessionId);
+    }
+
     // MARK: A session that works step by step
 
     private static ChatSession WebhookSession(Project project, SessionGroup group)

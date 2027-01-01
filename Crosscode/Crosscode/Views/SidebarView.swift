@@ -66,11 +66,10 @@ struct SidebarView: View {
 
         UsageSection()
 
-        HorizontalLine()
         SidebarButton(title: "Settings", icon: "gearshape", isSelected: false) {
             model.openSettings()
         }
-        .padding(.vertical, 10)
+        .padding(.bottom, 10)
     }
 
     /// The pages of Settings. They take the place of the sessions or the files.
@@ -196,14 +195,14 @@ struct SidebarView: View {
         if !isCollapsed {
             ForEach(section.sessions.withSubSessionsBelowMainSessions()) { listed in
                 SessionRow(
-                    session: listed.session, isSubSession: listed.isSubSession,
+                    session: listed.session, isSubSession: listed.isSubSession, isBelowHeading: true,
                     groupItems: groupItems(for: listed.session))
             }
             if section.sessions.isEmpty {
                 Text("No sessions yet")
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.faint)
-                    .padding(.leading, 26)
+                    .padding(.leading, SidebarColumns.title)
                     .frame(height: 28)
             }
         }
@@ -268,6 +267,14 @@ struct SidebarView: View {
     }
 }
 
+/// Where the icons and the titles in the sidebar start, so that they line up below each other.
+private enum SidebarColumns {
+    static let icon: CGFloat = 8
+    static let iconWidth: CGFloat = 18
+    static let spacing: CGFloat = 10
+    static let title = icon + iconWidth + spacing
+}
+
 private struct SidebarButton: View {
     var title: String
     var icon: String
@@ -277,18 +284,18 @@ private struct SidebarButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 11) {
+            HStack(spacing: SidebarColumns.spacing) {
                 Image(systemName: icon)
                     .font(.system(size: 13))
-                    .frame(width: 18)
+                    .frame(width: SidebarColumns.iconWidth)
                     .foregroundStyle(Theme.soft)
                 Text(title)
                 Spacer()
             }
             .font(.system(size: 13.5))
-            .padding(.horizontal, 8)
-            .frame(height: 36)
-            .background(background, in: RoundedRectangle(cornerRadius: 7))
+            .padding(.horizontal, SidebarColumns.icon)
+            .frame(height: 32)
+            .background(background, in: RoundedRectangle(cornerRadius: Layout.rowCorner))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -308,23 +315,25 @@ private struct SectionHeading: View {
     var isCollapsed: Bool
     var onToggle: () -> Void
     var onAdd: (() -> Void)?
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
+    @State private var isHovered = false
 
     var body: some View {
         HStack(spacing: 0) {
             Button(action: onToggle) {
-                HStack(spacing: 6) {
-                    Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(Theme.faint)
-                        .frame(width: 12)
+                HStack(spacing: SidebarColumns.spacing) {
+                    icon
+                        .foregroundStyle(Theme.soft)
+                        .frame(width: SidebarColumns.iconWidth)
                     Text(section.title)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 13.5))
                         .lineLimit(1)
                     Spacer()
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityValue(isCollapsed ? "Closed" : "Open")
             if let onAdd {
                 Button(action: onAdd) {
                     Image(systemName: "plus").font(.system(size: 12))
@@ -332,11 +341,24 @@ private struct SectionHeading: View {
                 .buttonStyle(QuietButtonStyle())
                 .tip("New session in \(section.title)")
                 .accessibilityLabel("New session in \(section.title)")
+                .opacity(isHovered || isVoiceOverOn ? 1 : 0)
             }
         }
-        .padding(.leading, 6)
-        .frame(height: 34)
-        .padding(.top, 14)
+        .padding(.leading, SidebarColumns.icon)
+        .frame(height: 32)
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+        .padding(.top, 8)
+    }
+
+    /// Projects and groups look like folders. The arrow shows up under the pointer, and stays for a closed one.
+    @ViewBuilder
+    private var icon: some View {
+        if isHovered || isCollapsed || section.kind == .other {
+            Image(systemName: isCollapsed ? "chevron.right" : "chevron.down").font(.system(size: 9, weight: .semibold))
+        } else {
+            Image(systemName: "folder").font(.system(size: 13))
+        }
     }
 }
 
@@ -346,6 +368,8 @@ struct SessionRow: View {
     var session: ChatSession
     /// Moves the row to the right, below its main session.
     var isSubSession = false
+    /// Lines up the title with the one of the heading above.
+    var isBelowHeading = false
     /// Extra menu items, for a list that shows the user's groups.
     var groupItems: [MenuItem] = []
     @State private var isHovered = false
@@ -357,38 +381,33 @@ struct SessionRow: View {
         Button {
             model.openSession(session.id)
         } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                StatusMark(status: status)
-                    // Puts the middle of the mark at the middle of the title's letters.
-                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(session.title).font(.system(size: 13))
-                        Spacer(minLength: 0)
-                        Text(age)
-                            .font(.system(size: 12))
-                            .foregroundStyle(Theme.faint)
-                    }
-                    HStack(spacing: 6) {
-                        Text(summary)
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(Theme.soft)
-                        Spacer(minLength: 0)
-                        // The list in the chat view only has chats, so there the icon would say nothing.
-                        if model.view == .code {
-                            Image(systemName: homeView.icon)
-                                .font(.system(size: 10))
-                                .foregroundStyle(Theme.faint)
-                                .tip("Opens in the \(homeView.label.lowercased()) view")
-                        }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 8) {
+                    Text(session.title).font(.system(size: 13.5))
+                    Spacer(minLength: 0)
+                    if hasSummary {
+                        StatusMark(status: status)
+                    } else {
+                        homeViewIcon
+                        ageText
                     }
                 }
-                .lineLimit(1)
+                if hasSummary {
+                    HStack(spacing: 8) {
+                        Text(summary)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.soft)
+                        Spacer(minLength: 0)
+                        homeViewIcon
+                        ageText
+                    }
+                }
             }
-            .padding(.leading, 5)
-            .padding(.trailing, 9)
-            .frame(height: 50)
-            .background(background, in: RoundedRectangle(cornerRadius: 7))
+            .lineLimit(1)
+            .padding(.leading, isBelowHeading ? SidebarColumns.title : 10)
+            .padding(.trailing, 10)
+            .frame(height: hasSummary ? 48 : 32)
+            .background(background, in: RoundedRectangle(cornerRadius: Layout.rowCorner))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -397,6 +416,24 @@ struct SessionRow: View {
         .tip(session.title)
         .accessibilityLabel(accessibilityLabel)
         .rightClickMenu { menu }
+    }
+
+    /// A session that is done only has its title. The others say what is going on, or what they wait for.
+    private var hasSummary: Bool { return status != .quiet }
+
+    private var ageText: some View {
+        Text(age).font(.system(size: 12)).foregroundStyle(Theme.faint)
+    }
+
+    /// The list in the chat view only has chats, so there the icon would say nothing.
+    @ViewBuilder
+    private var homeViewIcon: some View {
+        if model.view == .code {
+            Image(systemName: homeView.icon)
+                .font(.system(size: 10))
+                .foregroundStyle(Theme.faint)
+                .tip("Opens in the \(homeView.label.lowercased()) view")
+        }
     }
 
     private var menu: [MenuItem] {
@@ -476,7 +513,7 @@ private struct StatusMark: View {
                 Circle().strokeBorder(Theme.border, lineWidth: 1.5).frame(width: 8, height: 8)
             }
         }
-        .frame(width: 16)
+        .frame(width: 12)
         .tip(status.label)
     }
 }
@@ -484,25 +521,20 @@ private struct StatusMark: View {
 /// How much of the agents' limits is used: all together, and for each agent when open.
 private struct UsageSection: View {
     @Environment(AppModel.self) private var model
-    @AppStorage(AppSettings.showsEachAgent) private var isOpen = true
+    @AppStorage(AppSettings.showsEachAgent) private var isOpen = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HorizontalLine()
-            VStack(alignment: .leading, spacing: 16) {
-                overall
-                if isOpen {
-                    ForEach(model.harnesses) { harness in
-                        agentRow(harness)
-                    }
-                    // In line with the word "Usage", to the right of the arrow.
-                    .padding(.leading, 18)
+        VStack(alignment: .leading, spacing: 14) {
+            overall
+            if isOpen {
+                ForEach(model.harnesses) { harness in
+                    agentRow(harness)
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.top, 16)
-            .padding(.bottom, 20)
         }
+        .padding(.horizontal, SidebarColumns.icon)
+        .padding(.top, 8)
+        .padding(.bottom, isOpen ? 14 : 0)
     }
 
     private var overall: some View {
@@ -510,23 +542,23 @@ private struct UsageSection: View {
         return Button {
             isOpen.toggle()
         } label: {
-            VStack(spacing: 8) {
-                HStack(spacing: 6) {
-                    Image(systemName: isOpen ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(Theme.faint)
-                        .frame(width: 12)
-                    Text("Overall usage").fontWeight(.semibold)
-                    Spacer()
-                    if let usedPercent {
-                        Text("\(Int(usedPercent.rounded()))% used").foregroundStyle(Theme.soft)
-                    }
-                }
-                .font(.system(size: 13))
+            HStack(spacing: 12) {
+                Text("Usage").font(.system(size: 13.5))
                 if let usedPercent {
-                    UsageBar(usedPercent: usedPercent).padding(.leading, 18)
+                    UsageBar(usedPercent: usedPercent)
+                    Text("\(Int(usedPercent.rounded()))%")
+                        .font(.system(size: 12))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.soft)
+                        .accessibilityLabel("\(Int(usedPercent.rounded()))% used")
+                } else {
+                    Spacer()
                 }
+                Image(systemName: isOpen ? "chevron.down" : "chevron.up")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Theme.faint)
             }
+            .frame(height: 32)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
